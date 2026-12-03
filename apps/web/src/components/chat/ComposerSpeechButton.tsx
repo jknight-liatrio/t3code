@@ -1,7 +1,8 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { msg, useGT, useMessages } from "gt-react";
-import { CheckIcon, MicIcon, XIcon } from "lucide-react";
+import { AudioLinesIcon, CheckIcon, MicIcon, XIcon } from "lucide-react";
+import type { VoicePhase } from "~/speech/voiceConversation/conversation";
 import { useEffect, useState, type PointerEvent, type ReactElement } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
@@ -148,6 +149,54 @@ export function ComposerSpeechButton(props: {
         <MicIcon />
       </Button>
     </ShortcutTooltip>
+  );
+}
+
+const VOICE_PHASE_LABELS = {
+  listening: msg({ context: "voice conversation status" })`Listening`,
+  hearing: msg({ context: "voice conversation status" })`Listening`,
+  sending: msg({ context: "voice conversation status" })`Sending`,
+  working: msg({ context: "voice conversation status" })`Working`,
+  speaking: msg({ context: "voice conversation status" })`Speaking`,
+  waiting: msg({ context: "voice conversation status" })`Waiting for you`,
+} satisfies Record<VoicePhase, unknown>;
+
+/** Turns the thread's voice conversation on and off, and says what it is doing while on. */
+export function ComposerVoiceConversationButton(props: {
+  /** Null while voice conversation is off. */
+  phase: VoicePhase | null;
+  shortcutLabel?: string | null;
+  /** The recording capsule already says what the microphone is doing. */
+  hideStatus?: boolean;
+  onToggle(): void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const on = props.phase !== null;
+  const label = on ? gt`Stop voice conversation` : gt`Start voice conversation`;
+  return (
+    <>
+      {props.phase !== null && !props.hideStatus ? (
+        <span role="status" className="shrink-0 text-xs text-muted-foreground">
+          {m(VOICE_PHASE_LABELS[props.phase])}
+        </span>
+      ) : null}
+      <ShortcutTooltip label={label} shortcut={props.shortcutLabel}>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          aria-label={label}
+          aria-pressed={on}
+          data-pressed={on ? "" : undefined}
+          onPointerDown={keepFocus}
+          onClick={props.onToggle}
+          className="shrink-0"
+        >
+          <AudioLinesIcon />
+        </Button>
+      </ShortcutTooltip>
+    </>
   );
 }
 

@@ -161,7 +161,22 @@ import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
-import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
+import {
+  ComposerSpeechButton,
+  ComposerSpeechRecordingPill,
+  ComposerVoiceConversationButton,
+} from "./ComposerSpeechButton";
+import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import { useClientSettings } from "../../hooks/useSettings";
+import { startReadAloud } from "../../speech/readAloud/readAloudStore";
+import { approvalAnswer } from "../../speech/voiceConversation/approvalWords";
+import type { VoiceInputs } from "../../speech/voiceConversation/conversation";
+import { useVoiceConversation } from "../../speech/voiceConversation/useVoiceConversation";
+import {
+  toggleVoiceConversation,
+  useVoiceConversationActive,
+  useVoiceConversationStore,
+} from "../../speech/voiceConversation/voiceConversationStore";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -458,6 +473,8 @@ export interface ChatComposerProps {
 
   activePendingApproval: PendingApproval | null;
   pendingApprovals: PendingApproval[];
+  /** Answers an approval request; voice conversation uses it for a spoken answer. */
+  onRespondToApproval?: (requestId: RuntimeRequestId, decision: "accept" | "decline") => unknown;
   onHeldRequestIdsChange: (requestIds: ReadonlySet<string>) => void;
   pendingUserInputs: PendingUserInput[];
   activePendingIsResponding: boolean;
@@ -599,6 +616,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     canSteer,
     environmentUnavailable,
     activePendingApproval: incomingPendingApproval,
+    onRespondToApproval,
     pendingApprovals,
     onHeldRequestIdsChange,
     pendingUserInputs: incomingPendingUserInputs,
@@ -2041,19 +2059,34 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
   const readComposerSnapshotStable = useStableCallback(readComposerSnapshot);
 
-  const dictationDisabled =
+  const approvalAnswerRef = useRef<((spokenText: string) => void) | null>(null);
+  const dictationBlocked =
     !canOperateThread ||
     environmentUnavailable !== null ||
     projectSelectionRequired ||
-    isComposerApprovalState ||
     activePendingIsResponding ||
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
+  const dictationDisabled = dictationBlocked || isComposerApprovalState;
+  const voiceThreadKey = scopedThreadKey(routeThreadRef);
+  const voiceConversationOn = useVoiceConversationActive(voiceThreadKey);
+  const voicePhase = useVoiceConversationStore((state) =>
+    state.threadKey === voiceThreadKey ? state.phase : null,
+  );
+  const approveByVoice = useClientSettings((settings) => settings.voiceConversationApprove);
+  // A spoken answer is read from an empty composer, so it cannot be mixed up with a typed draft.
+  const voiceApprovalOpen =
+    voiceConversationOn &&
+    approveByVoice &&
+    onRespondToApproval !== undefined &&
+    activePendingApproval?.responseCapability === "live" &&
+    !dictationBlocked;
   const speechInput = useEnvironmentSpeechInput({
     environmentId,
     projectId: activeProjectId,
     projectName,
     ownerKey: questionAttachmentTarget ?? composerDraftTargetKey,
-    disabled: dictationDisabled,
+    // Dictation is off while an approval is shown, except to hear its answer in a voice conversation.
+    disabled: dictationBlocked || (isComposerApprovalState && !voiceApprovalOpen),
     label: activeThread?.title ?? null,
     presented: !hiddenThread,
     // A question's answer lives only in this composer, so only the thread draft outlives it.
@@ -2088,6 +2121,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       };
     },
     commitDraft: (text, selection) => {
+      // Words spoken in answer to an approval never reach the draft, where they could be sent.
+      const hearApproval = approvalAnswerRef.current;
+      if (hearApproval) {
+        approvalAnswerRef.current = null;
+        if (isComposerApprovalState) return hearApproval(text);
+      }
       const snapshot = readComposerSnapshot();
       const applied = applyPromptReplacement(0, snapshot.value.length, text, {
         expectedText: snapshot.value,
@@ -2540,6 +2579,48 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     submitComposerRef.current = (mode, intent, options) =>
       submitComposerStable(undefined, mode, intent, options);
   }, [submitComposerStable]);
+  const voiceRequest: VoiceInputs["request"] = activePendingApproval
+    ? {
+        id: activePendingApproval.requestId,
+        kind: "approval",
+        answerable: voiceApprovalOpen && (voiceInputActive || prompt.trim() === ""),
+      }
+    : activePendingProgress?.activeQuestion
+      ? { id: activePendingProgress.activeQuestion.id, kind: "input", answerable: false }
+      : null;
+  useVoiceConversation({
+    threadKey: voiceThreadKey,
+    hidden: hiddenThread,
+    speech: speechInput,
+    canDictate: !dictationDisabled,
+    working: phase === "running" || phase === "connecting" || isSendBusy,
+    request: voiceRequest,
+    submit: () => submitComposerRef.current(),
+    submitApproval: (done) => {
+      const approval = activePendingApproval;
+      approvalAnswerRef.current = (spokenText) => {
+        const answer = approvalAnswer(spokenText);
+        if (approval && answer) void onRespondToApproval?.(approval.requestId, answer);
+        done();
+      };
+      void speechInput.stop();
+    },
+    speakCue: () => {
+      const detail = activePendingApproval?.detail?.trim().slice(0, 200);
+      const cue = activePendingApproval
+        ? [
+            `${resolveMessage(THREAD_STATUS_TEXT.approval)}.`,
+            ...(detail ? [`${detail}.`] : []),
+            ...(voiceRequest?.answerable ? [resolveMessage(msg("Say approve or decline."))] : []),
+          ]
+        : [`${resolveMessage(THREAD_STATUS_TEXT.input)}.`];
+      startReadAloud({
+        threadKey: voiceThreadKey,
+        messageId: `cue:${voiceRequest?.id ?? ""}`,
+        markdown: cue.join("\n\n"),
+      });
+    },
+  });
   useDictationSubmissionShortcut({
     enabled: voiceInputActive && !speechInput.preparing,
     formRef: composerFormRef,
@@ -4401,6 +4482,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           shortcutLabel={dictationShortcutLabel}
                           disabled={dictationDisabled}
                           onStart={() => void speechInput.start()}
+                        />
+                        <ComposerVoiceConversationButton
+                          phase={voicePhase}
+                          shortcutLabel={shortcutLabelForCommand(keybindings, "composer.voiceMode")}
+                          hideStatus={speechInput.state.phase !== "idle"}
+                          onToggle={() => toggleVoiceConversation(voiceThreadKey)}
                         />
                       </>
                     ) : null}

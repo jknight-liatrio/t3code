@@ -44,6 +44,7 @@ import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { toggleLatestReadAloud } from "../speech/readAloud/readAloudStore";
+import { toggleVoiceConversation } from "../speech/voiceConversation/voiceConversationStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
@@ -3120,6 +3121,10 @@ export default function ChatView(props: ChatViewProps) {
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();
       },
+      "composer.voiceMode": ({ event }) => {
+        if (activeThreadKey === null) return false;
+        if (!event.repeat) toggleVoiceConversation(activeThreadKey);
+      },
       "thread.readAloud": ({ event }) => {
         if (activeThreadKey === null) return false;
         if (!event.repeat) toggleLatestReadAloud(activeThreadKey);
@@ -4126,6 +4131,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 environmentUnavailable={activeEnvironmentUnavailableState}
                                 activePendingApproval={activePendingApproval}
+                                onRespondToApproval={onRespondToApprovalStable}
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}
                                 pendingUserInputs={pendingUserInputs}

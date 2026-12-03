@@ -75,6 +75,7 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
+  AudioLinesIcon,
   Volume2Icon,
   MessageSquareIcon,
   PaletteIcon,
@@ -95,6 +96,10 @@ import {
   toggleLatestReadAloud,
   useReadAloudStore,
 } from "../speech/readAloud/readAloudStore";
+import {
+  toggleVoiceConversation,
+  useVoiceConversationActive,
+} from "../speech/voiceConversation/voiceConversationStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import {
@@ -839,6 +844,7 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
     : null;
+  const voiceConversationOn = useVoiceConversationActive(activeThreadKey);
   const readingActiveThread = useReadAloudStore(
     (state) => state.status !== "idle" && state.threadKey === activeThreadKey,
   );
@@ -1565,6 +1571,20 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "thread.readAloud",
       run: async () => {
         toggleLatestReadAloud(activeThreadKey);
+      },
+    });
+  }
+
+  if (activeThreadKey !== null) {
+    actionItems.push({
+      kind: "action",
+      value: "action:voice-conversation",
+      title: voiceConversationOn ? gt`Stop voice conversation` : gt`Start voice conversation`,
+      searchTerms: ["voice", "conversation", "talk", "speak", "hands-free", "microphone"],
+      icon: <AudioLinesIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "composer.voiceMode",
+      run: async () => {
+        toggleVoiceConversation(activeThreadKey);
       },
     });
   }

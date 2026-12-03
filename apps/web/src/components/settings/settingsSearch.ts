@@ -643,6 +643,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "voice-conversation-interrupt",
+    title: msg("Interrupt by talking"),
+    to: "/settings/voice",
+    searchTerms: [
+      msg("voice conversation hands-free barge in stop reply speaking headphones echo"),
+    ],
+  },
+  {
+    id: "voice-conversation-approve",
+    title: msg("Approve by voice"),
+    to: "/settings/voice",
+    searchTerms: [msg("voice conversation hands-free spoken approval approve decline command")],
+  },
+  {
     id: "voice-microphone",
     title: msg("Microphone"),
     to: "/settings/voice",

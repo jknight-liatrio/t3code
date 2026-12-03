@@ -653,6 +653,10 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   speechCorrectionWord: SpeechCorrectionCue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   readAloudAutoRead: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** In a voice conversation, speaking over a reply stops it. */
+  voiceConversationInterrupt: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** In a voice conversation, a spoken "approve" or "decline" answers an approval request. */
+  voiceConversationApprove: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   readAloudVoice: ReadAloudVoice.pipe(
     Schema.withDecodingDefault(Effect.succeed({ kind: "device" as const, voiceURI: "" })),
   ),
@@ -2308,6 +2312,8 @@ export const ClientSettingsPatch = Schema.Struct({
   speechPostProcessingPrompt: Schema.optionalKey(SpeechPostProcessingPromptSettings),
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
   readAloudAutoRead: Schema.optionalKey(Schema.Boolean),
+  voiceConversationInterrupt: Schema.optionalKey(Schema.Boolean),
+  voiceConversationApprove: Schema.optionalKey(Schema.Boolean),
   readAloudVoice: Schema.optionalKey(ReadAloudVoice),
   language: Schema.optionalKey(Schema.String),
   snapShotEnabled: Schema.optionalKey(Schema.Boolean),

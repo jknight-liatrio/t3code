@@ -37,7 +37,17 @@ Set it up in **Settings → Voice → Read aloud**:
 
 - **Read responses automatically**: Reads each response when the agent finishes, in the thread you have open. A thread you open after it finished stays silent.
 - **Voice**: **This device** uses a voice installed on your computer and sends nothing anywhere. On Linux, install system voices (speech-dispatcher) if none are listed.
-- **OpenAI** and **Azure Speech** voices sound more natural, but each response you read aloud is sent to that provider by the environment the thread runs on. Add an API key on that environment (Azure also needs your Speech resource's region); OpenAI reuses the key saved for dictation. Each environment needs its own key.
+- **Azure OpenAI** and **Azure Speech** voices sound more natural, but each response you read aloud is sent to that provider by the environment the thread runs on. Set the provider up on that environment: Azure OpenAI needs your resource's endpoint, the name of a text-to-speech deployment and an API key; Azure Speech needs an API key and your Speech resource's region. Each environment needs its own setup.
+
+## Voice conversation
+
+Web and desktop can hold a spoken conversation with an agent. Turn it on with the waveform button beside the microphone, or `mod+alt+v`. It listens, sends what you said once you stop talking, reads the reply aloud, then listens again. `Esc`, the button or the shortcut ends it, as does leaving the thread.
+
+- Choose where audio goes first (**Settings → Voice → Transcribe with**); voice conversation uses that destination and the read-aloud voice.
+- It does not listen while the agent is working. When the agent needs an approval or an answer, it says so.
+- **Interrupt by talking** (on by default): speaking over a reply stops it and starts listening. Use headphones; through speakers the reply can interrupt itself. Turn it off to always hear replies in full.
+- **Approve by voice** (off by default): after "Needs approval", saying only "approve" or "decline" answers the request. Anything else is ignored, and "always allow" stays on screen. Leave this off anywhere other people's voices could be heard.
+- Background speech can be sent to the agent as a message, so end the conversation when you step away.
 
 ## Microphones and testing
 

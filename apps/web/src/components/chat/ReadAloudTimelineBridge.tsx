@@ -5,8 +5,14 @@ import { nextAutoRead, type AutoReadMemory } from "~/speech/readAloud/autoRead";
 import {
   attachReadAloudTimeline,
   startAutoReadAloud,
+  startReadAloud,
   stopReadAloudIn,
 } from "~/speech/readAloud/readAloudStore";
+
+import {
+  setVoiceConversationTimelineBusy,
+  useVoiceConversationActive,
+} from "~/speech/voiceConversation/voiceConversationStore";
 
 import { HiddenThreadContext } from "./backgroundThread";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -43,7 +49,10 @@ export const ReadAloudTimelineBridge = memo(function ReadAloudTimelineBridge({
 }) {
   // A thread kept mounted under Settings or Usage is out of sight, so it stays silent.
   const shown = !use(HiddenThreadContext);
-  const autoRead = useClientSettings((settings) => settings.readAloudAutoRead);
+  const autoReadSetting = useClientSettings((settings) => settings.readAloudAutoRead);
+  // A voice conversation is spoken both ways, whatever the setting says.
+  const voiceConversation = useVoiceConversationActive(threadKey);
+  const autoRead = voiceConversation || autoReadSetting;
   const latest = latestReadableResponse(rows);
   const latestId = latest?.messageId ?? null;
   const markdown = latest?.markdown ?? null;
@@ -81,9 +90,25 @@ export const ReadAloudTimelineBridge = memo(function ReadAloudTimelineBridge({
       latestCompletedId: completed ? latestId : null,
     });
     memoryRef.current = memory;
-    if (speak && autoRead && latestId !== null && markdown !== null)
-      startAutoReadAloud({ threadKey, messageId: latestId, markdown });
-  }, [threadKey, shown, working, settled, latestId, markdown, completed, autoRead]);
+    if (speak && autoRead && latestId !== null && markdown !== null) {
+      const response = { threadKey, messageId: latestId, markdown };
+      // The conversation's own window speaks at once, so its microphone knows not to open.
+      if (voiceConversation) startReadAloud(response);
+      else startAutoReadAloud(response);
+    }
+    // After the reply has started, so the conversation never sees the thread idle and silent.
+    if (voiceConversation) setVoiceConversationTimelineBusy(threadKey, working || !settled);
+  }, [
+    threadKey,
+    shown,
+    working,
+    settled,
+    latestId,
+    markdown,
+    completed,
+    autoRead,
+    voiceConversation,
+  ]);
 
   return null;
 });

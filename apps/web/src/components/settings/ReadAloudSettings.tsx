@@ -389,6 +389,8 @@ export function ReadAloudSettings() {
   const setting = useSearchableSetting();
   const autoRead = useClientSettings((settings) => settings.readAloudAutoRead);
   const voice = useClientSettings((settings) => settings.readAloudVoice);
+  const interruptByTalking = useClientSettings((settings) => settings.voiceConversationInterrupt);
+  const approveByVoice = useClientSettings((settings) => settings.voiceConversationApprove);
   const deviceVoices = useDeviceVoices();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -616,6 +618,34 @@ export function ReadAloudSettings() {
           </Button>
         </div>
       </SettingsRow>
+      <SettingsRow
+        {...setting("voice-conversation-interrupt")}
+        title={gt`Interrupt by talking`}
+        description={gt`In a voice conversation, speaking over a reply stops it and starts listening. Works best with headphones; through speakers the reply can interrupt itself.`}
+        control={
+          <Switch
+            aria-label={gt`Interrupt by talking`}
+            checked={interruptByTalking}
+            onCheckedChange={(checked) =>
+              void updateClientSettings({ voiceConversationInterrupt: checked })
+            }
+          />
+        }
+      />
+      <SettingsRow
+        {...setting("voice-conversation-approve")}
+        title={gt`Approve by voice`}
+        description={gt`In a voice conversation, saying “approve” or “decline” answers the agent's approval request. A misheard or overheard word can run a command, so this is off unless you turn it on.`}
+        control={
+          <Switch
+            aria-label={gt`Approve by voice`}
+            checked={approveByVoice}
+            onCheckedChange={(checked) =>
+              void updateClientSettings({ voiceConversationApprove: checked })
+            }
+          />
+        }
+      />
       {managing && environment && voice.kind === "cloud" ? (
         <CloudReadAloudKeyDialog
           environment={environment}
