@@ -164,6 +164,12 @@ export function useVoiceConversation(input: VoiceConversationInput): { readonly 
           break;
         case "turn-off":
           stopVoiceConversationIn(threadKey);
+          // The conversation ends on a dictation failure; say which, since its capsule can be missed.
+          toastManager.add({
+            type: "error",
+            title: m(msg("Voice conversation stopped")),
+            description: input.speech.state.error ?? m(msg("Voice input failed")),
+          });
           break;
       }
     }

@@ -83,7 +83,8 @@ export function VoiceInputErrorPill(props: {
         label={message}
       >
         <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{errorLabel ? m(errorLabel) : gt`Voice input failed`}</span>
+        {/* A failure without a short name of its own shows its reason, not a generic label. */}
+        <span className="truncate">{errorLabel ? m(errorLabel) : message}</span>
       </SharedTooltipTrigger>
       {props.errorAction ? (
         <Button
