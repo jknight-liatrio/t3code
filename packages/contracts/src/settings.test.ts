@@ -534,6 +534,12 @@ describe("voice settings", () => {
       readAloudAutoRead: false,
       readAloudVoice: { kind: "device", voiceURI: "" },
     });
+    // A voice saved for OpenAI's own API, which read aloud no longer calls.
+    expect(
+      decodeClientSettings({
+        readAloudVoice: { kind: "cloud", provider: "openai", model: "tts-1", voice: "alloy" },
+      }).readAloudVoice,
+    ).toEqual({ kind: "device", voiceURI: "" });
     const azure = { kind: "cloud", provider: "azure", voice: "en-GB-SoniaNeural" };
     expect(decodeClientSettingsPatch({ readAloudVoice: azure })).toEqual({ readAloudVoice: azure });
     // A voice name is written into the request, so it cannot carry markup.

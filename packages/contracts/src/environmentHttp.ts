@@ -55,7 +55,7 @@ import {
 } from "./baseSchemas.ts";
 import {
   CloudSpeechApiKey,
-  CloudSpeechAzureRegion,
+  CloudSpeechConnection,
   CloudSpeechCredentialProvider,
   CloudSpeechError,
   CloudSpeechKeys,
@@ -908,9 +908,9 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       .middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
-    HttpApiEndpoint.post("setCloudRegion", "/api/voice/cloud/azure/region", {
+    HttpApiEndpoint.post("setCloudConnection", "/api/voice/cloud/connection", {
       headers: OptionalBearerHeaders,
-      payload: Schema.Struct({ region: CloudSpeechAzureRegion }),
+      payload: CloudSpeechConnection,
       success: HttpApiSchema.NoContent,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),

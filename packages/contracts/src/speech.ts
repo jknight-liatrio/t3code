@@ -26,6 +26,7 @@ export const CloudSpeechKeys = Schema.Struct({
   xai: Schema.Boolean,
   openrouter: Schema.optionalKey(Schema.Boolean),
   azure: Schema.optionalKey(Schema.Boolean),
+  azureOpenAi: Schema.optionalKey(Schema.Boolean),
 });
 export type CloudSpeechKeys = typeof CloudSpeechKeys.Type;
 
@@ -82,15 +83,19 @@ export class CloudSpeechError extends Schema.TaggedError<CloudSpeechError>()(
 export const CloudSpeechCredentialProvider = Schema.Literals([
   ...CloudSpeechProvider.literals,
   "azure",
+  "azureOpenAi",
 ]);
 export type CloudSpeechCredentialProvider = typeof CloudSpeechCredentialProvider.Type;
 
-export const CloudSpeechSynthesisProvider = Schema.Literals(["openai", "azure"]);
+/** `azureOpenAi` is a GPT speech model deployed on Azure OpenAI; `azure` is Azure Speech. */
+export const CloudSpeechSynthesisProvider = Schema.Literals(["azureOpenAi", "azure"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;
-export const CLOUD_SPEECH_SYNTHESIS_NAMES = { openai: "OpenAI", azure: "Azure" } as const;
+export const CLOUD_SPEECH_SYNTHESIS_NAMES = {
+  azureOpenAi: "Azure OpenAI",
+  azure: "Azure Speech",
+} as const;
 
-export const OPENAI_SPEECH_MODELS = ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"] as const;
-export const DEFAULT_OPENAI_SPEECH_MODEL = "gpt-4o-mini-tts";
+/** The voices OpenAI's speech models offer, whichever deployment serves them. */
 export const OPENAI_SPEECH_VOICES = [
   "alloy",
   "ash",
@@ -115,6 +120,28 @@ export type CloudSpeechSlug = typeof CloudSpeechSlug.Type;
 /** Part of the request host, so it admits nothing but a region name. Empty means not set. */
 export const CloudSpeechAzureRegion = Schema.String.check(Schema.isPattern(/^[a-z\d]{0,40}$/));
 
+/**
+ * The host of an Azure OpenAI resource. The environment sends the key there, so only Azure's own
+ * resource domains are accepted. Empty means not set.
+ */
+export const CloudSpeechAzureOpenAiEndpoint = Schema.String.check(
+  Schema.isPattern(
+    /^(?:[a-z\d](?:[a-z\d-]{0,62}[a-z\d])?\.(?:openai\.azure\.com|cognitiveservices\.azure\.com|services\.ai\.azure\.com))?$/,
+  ),
+);
+/** The name given to a speech model deployment on that resource. Empty means not set. */
+export const CloudSpeechAzureOpenAiDeployment = Schema.String.check(
+  Schema.isPattern(/^(?:[a-z\d][a-z\d._-]{0,63})?$/i),
+);
+
+/** Where a provider is reached, apart from its key. Only the fields given change. */
+export const CloudSpeechConnection = Schema.Struct({
+  region: Schema.optionalKey(CloudSpeechAzureRegion),
+  endpoint: Schema.optionalKey(CloudSpeechAzureOpenAiEndpoint),
+  deployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
+});
+export type CloudSpeechConnection = typeof CloudSpeechConnection.Type;
+
 export const CLOUD_SPEECH_SYNTHESIS_MAX_TEXT = 4096;
 export const CloudSpeechSynthesisRequest = Schema.Struct({
   text: Schema.String.check(
@@ -122,8 +149,6 @@ export const CloudSpeechSynthesisRequest = Schema.Struct({
     Schema.isMaxLength(CLOUD_SPEECH_SYNTHESIS_MAX_TEXT),
   ),
   voice: CloudSpeechSlug,
-  /** OpenAI only; Azure voices carry their own model. */
-  model: Schema.optionalKey(CloudSpeechSlug),
 });
 export type CloudSpeechSynthesisRequest = typeof CloudSpeechSynthesisRequest.Type;
 
@@ -142,6 +167,8 @@ export class CloudSpeechSynthesisError extends Schema.TaggedError<CloudSpeechSyn
     reason: Schema.Literals([
       "missing-key",
       "missing-region",
+      "missing-endpoint",
+      "missing-deployment",
       "key-changed",
       "unreadable-key",
       "rejected-key",
@@ -158,7 +185,11 @@ export class CloudSpeechSynthesisError extends Schema.TaggedError<CloudSpeechSyn
       case "missing-key":
         return `Add your ${name} API key in Settings → Voice.`;
       case "missing-region":
-        return `Add your ${name} Speech region in Settings → Voice.`;
+        return `Add your ${name} region in Settings → Voice.`;
+      case "missing-endpoint":
+        return `Add your ${name} endpoint in Settings → Voice.`;
+      case "missing-deployment":
+        return `Add your ${name} speech deployment in Settings → Voice.`;
       case "key-changed":
         return `The ${name} key changed before the response was sent. Try again.`;
       case "unreadable-key":

@@ -3,7 +3,7 @@ import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   getCloudSpeechKeys,
   getCloudSpeechVoices,
-  setAzureSpeechRegion,
+  setCloudSpeechConnection,
   setCloudSpeechKey,
 } from "@t3tools/client-runtime/voice-input";
 import {
@@ -11,12 +11,13 @@ import {
   AuthSettingsWriteScope,
   CLOUD_SPEECH_SYNTHESIS_NAMES,
   CloudSpeechApiKey,
+  CloudSpeechAzureOpenAiDeployment,
+  CloudSpeechAzureOpenAiEndpoint,
   CloudSpeechAzureRegion,
   DEFAULT_AZURE_SPEECH_VOICE,
-  DEFAULT_OPENAI_SPEECH_MODEL,
   DEFAULT_OPENAI_SPEECH_VOICE,
-  OPENAI_SPEECH_MODELS,
   OPENAI_SPEECH_VOICES,
+  type ServerSettings,
   type CloudSpeechSynthesisProvider,
   type CloudSpeechVoice,
   type EnvironmentId,
@@ -73,12 +74,34 @@ import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-const AZURE_SPEECH = "Azure Speech";
 const PREVIEW_THREAD_KEY = "settings:read-aloud-preview";
 const DEVICE = "device";
 const SYSTEM_VOICE = "system";
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isRegion = Schema.is(CloudSpeechAzureRegion);
+const isEndpoint = Schema.is(CloudSpeechAzureOpenAiEndpoint);
+const isDeployment = Schema.is(CloudSpeechAzureOpenAiDeployment);
+
+/** The host of a pasted endpoint, since the Azure portal shows it as a full URL. */
+function endpointHost(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/[/?#].*$/, "");
+}
+
+/** Whether the environment knows where to reach the provider, apart from its key. */
+function connectionSaved(
+  provider: CloudSpeechSynthesisProvider,
+  settings: ServerSettings | undefined,
+) {
+  return provider === "azure"
+    ? Boolean(settings?.cloudSpeechAzureRegion)
+    : Boolean(
+        settings?.cloudSpeechAzureOpenAiEndpoint && settings.cloudSpeechAzureOpenAiDeployment,
+      );
+}
 type Engine = typeof DEVICE | CloudSpeechSynthesisProvider;
 
 // Per mount, not an Atom.family: keys and voices must be read fresh each time the section opens.
@@ -98,13 +121,8 @@ function useCloudRead<A, E>(
 }
 
 function defaultVoice(engine: Engine): ReadAloudVoice {
-  if (engine === "openai")
-    return {
-      kind: "cloud",
-      provider: "openai",
-      model: DEFAULT_OPENAI_SPEECH_MODEL,
-      voice: DEFAULT_OPENAI_SPEECH_VOICE,
-    };
+  if (engine === "azureOpenAi")
+    return { kind: "cloud", provider: "azureOpenAi", voice: DEFAULT_OPENAI_SPEECH_VOICE };
   if (engine === "azure")
     return { kind: "cloud", provider: "azure", voice: DEFAULT_AZURE_SPEECH_VOICE };
   return { kind: "device", voiceURI: "" };
@@ -176,19 +194,43 @@ function CloudReadAloudKeyDialog({
   const formId = useId();
   const keyId = useId();
   const regionId = useId();
+  const endpointId = useId();
+  const deploymentId = useId();
   const name = CLOUD_SPEECH_SYNTHESIS_NAMES[provider];
   const prepared = Option.getOrNull(usePreparedConnection(environment.environmentId));
-  const savedRegion = environment.serverConfig?.settings.cloudSpeechAzureRegion ?? "";
+  const settings = environment.serverConfig?.settings;
+  const savedRegion = settings?.cloudSpeechAzureRegion ?? "";
+  const savedEndpoint = settings?.cloudSpeechAzureOpenAiEndpoint ?? "";
+  const savedDeployment = settings?.cloudSpeechAzureOpenAiDeployment ?? "";
   const [key, setKey] = useState("");
   const [region, setRegion] = useState(savedRegion);
+  const [endpoint, setEndpoint] = useState(savedEndpoint);
+  const [deployment, setDeployment] = useState(savedDeployment);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const draftKey = key.trim();
   const draftRegion = region.trim().toLowerCase();
+  const draftEndpoint = endpointHost(endpoint);
+  const draftDeployment = deployment.trim();
   const keyValid = draftKey === "" ? saved : isApiKey(draftKey);
-  const regionValid = provider !== "azure" || (draftRegion !== "" && isRegion(draftRegion));
-  const changed = draftKey !== "" || (provider === "azure" && draftRegion !== savedRegion);
-  const canSubmit = prepared !== null && keyValid && regionValid && changed && !busy;
+  const regionValid = draftRegion !== "" && isRegion(draftRegion);
+  const endpointValid = draftEndpoint !== "" && isEndpoint(draftEndpoint);
+  const deploymentValid = draftDeployment !== "" && isDeployment(draftDeployment);
+  const connection =
+    provider === "azure"
+      ? { region: draftRegion }
+      : { endpoint: draftEndpoint, deployment: draftDeployment };
+  const connectionValid = provider === "azure" ? regionValid : endpointValid && deploymentValid;
+  const connectionChanged =
+    provider === "azure"
+      ? draftRegion !== savedRegion
+      : draftEndpoint !== savedEndpoint || draftDeployment !== savedDeployment;
+  const canSubmit =
+    prepared !== null &&
+    keyValid &&
+    connectionValid &&
+    (draftKey !== "" || connectionChanged) &&
+    !busy;
 
   const run = async (work: (connection: PreparedConnection) => Promise<unknown>) => {
     if (!prepared || busy) return;
@@ -205,10 +247,11 @@ function CloudReadAloudKeyDialog({
   };
   const submit = () =>
     canSubmit &&
-    void run(async (connection) => {
-      if (draftKey) await runEnvironmentSpeech(setCloudSpeechKey(connection, provider, draftKey));
-      if (provider === "azure" && draftRegion !== savedRegion)
-        await runEnvironmentSpeech(setAzureSpeechRegion(connection, draftRegion));
+    void run(async (target) => {
+      // The connection first: a key is only ever sent to the place saved beside it.
+      if (connectionChanged)
+        await runEnvironmentSpeech(setCloudSpeechConnection(target, connection));
+      if (draftKey) await runEnvironmentSpeech(setCloudSpeechKey(target, provider, draftKey));
     });
 
   return (
@@ -266,11 +309,44 @@ function CloudReadAloudKeyDialog({
                     : gt`The region of your Azure Speech resource, as the Azure portal shows it.`}
                 </p>
               </>
-            ) : provider === "openai" && saved ? (
-              <p className="text-sm text-muted-foreground">
-                <T>Dictation with OpenAI uses the same key.</T>
-              </p>
-            ) : null}
+            ) : (
+              <>
+                <Label htmlFor={endpointId}>{gt`Resource endpoint`}</Label>
+                <Input
+                  id={endpointId}
+                  name="endpoint"
+                  placeholder="my-resource.openai.azure.com"
+                  value={endpoint}
+                  disabled={busy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={200}
+                  onChange={(event) => setEndpoint(event.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {draftEndpoint && !endpointValid
+                    ? gt`Enter your Azure OpenAI resource's endpoint, such as my-resource.openai.azure.com.`
+                    : gt`The endpoint of your Azure OpenAI resource, as the Azure portal shows it.`}
+                </p>
+                <Label htmlFor={deploymentId}>{gt`Speech deployment name`}</Label>
+                <Input
+                  id={deploymentId}
+                  name="deployment"
+                  placeholder="gpt-4o-mini-tts"
+                  value={deployment}
+                  disabled={busy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  onChange={(event) => setDeployment(event.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {draftDeployment && !deploymentValid
+                    ? gt`Enter the deployment's name, using letters, numbers, dots, dashes or underscores.`
+                    : gt`The name you gave a text-to-speech model deployment on that resource.`}
+                </p>
+              </>
+            )}
           </form>
         </DialogPanel>
         {error && (
@@ -336,8 +412,9 @@ export function ReadAloudSettings() {
     voice.kind === "cloud" && AsyncResult.isSuccess(keys)
       ? keys.value?.[voice.provider] === true
       : undefined;
-  const region = environment?.serverConfig?.settings.cloudSpeechAzureRegion ?? "";
-  const azureReady = engine === "azure" && hasKey === true && region !== "";
+  const connected =
+    voice.kind === "cloud" && connectionSaved(voice.provider, environment?.serverConfig?.settings);
+  const azureReady = engine === "azure" && hasKey === true && connected;
   const [azureVoices, refreshAzureVoices] = useCloudRead(
     azureReady && canUse ? prepared : null,
     getCloudSpeechVoices,
@@ -351,8 +428,7 @@ export function ReadAloudSettings() {
     void updateClientSettings({ readAloudVoice: next });
   };
   const canPreview =
-    voice.kind === "device" ||
-    (hasKey === true && environmentId !== null && (voice.provider !== "azure" || region !== ""));
+    voice.kind === "device" || (hasKey === true && environmentId !== null && connected);
   const preview = () => {
     if (previewing) return stopReadAloud();
     startReadAloud(
@@ -371,10 +447,9 @@ export function ReadAloudSettings() {
   };
   const engineLabels: Record<Engine, string> = {
     device: gt`This device`,
-    openai: CLOUD_SPEECH_SYNTHESIS_NAMES.openai,
-    azure: AZURE_SPEECH,
+    ...CLOUD_SPEECH_SYNTHESIS_NAMES,
   };
-  const engines: Engine[] = [DEVICE, ...(environment ? (["openai", "azure"] as const) : [])];
+  const engines: Engine[] = [DEVICE, ...(environment ? (["azureOpenAi", "azure"] as const) : [])];
   const selectedDeviceVoice =
     voice.kind === "device"
       ? deviceVoices.find((candidate) => candidate.voiceURI === voice.voiceURI)
@@ -478,47 +553,26 @@ export function ReadAloudSettings() {
                   </SelectPopup>
                 </Select>
               ) : null}
-              {voice.provider === "openai" ? (
-                <>
-                  <div className="w-56">
-                    <Select
-                      value={voice.model}
-                      onValueChange={(model) => {
-                        if (model) setVoice({ ...voice, model });
-                      }}
-                    >
-                      <SelectTrigger size="sm" aria-label={gt`OpenAI speech model`}>
-                        <SelectValue>{voice.model}</SelectValue>
-                      </SelectTrigger>
-                      <SelectPopup alignItemWithTrigger={false}>
-                        {OPENAI_SPEECH_MODELS.map((model) => (
-                          <SelectItem key={model} value={model}>
-                            {model}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
-                  </div>
-                  <div className="w-56">
-                    <Select
-                      value={voice.voice}
-                      onValueChange={(next) => {
-                        if (next) setVoice({ ...voice, voice: next });
-                      }}
-                    >
-                      <SelectTrigger size="sm" aria-label={gt`OpenAI voice`}>
-                        <SelectValue>{voice.voice}</SelectValue>
-                      </SelectTrigger>
-                      <SelectPopup alignItemWithTrigger={false}>
-                        {OPENAI_SPEECH_VOICES.map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
-                  </div>
-                </>
+              {voice.provider === "azureOpenAi" ? (
+                <div className="w-56">
+                  <Select
+                    value={voice.voice}
+                    onValueChange={(next) => {
+                      if (next) setVoice({ ...voice, voice: next });
+                    }}
+                  >
+                    <SelectTrigger size="sm" aria-label={gt`Azure OpenAI voice`}>
+                      <SelectValue>{voice.voice}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup alignItemWithTrigger={false}>
+                      {OPENAI_SPEECH_VOICES.map((name) => (
+                        <SelectItem key={name} value={name}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </div>
               ) : azureReady && AsyncResult.isSuccess(azureVoices) && azureVoices.value ? (
                 <div className="w-72">
                   <AzureVoicePicker
@@ -543,18 +597,14 @@ export function ReadAloudSettings() {
               ) : null}
               {canManage ? (
                 <Button size="sm" variant="outline" onClick={() => setManaging(true)}>
-                  {hasKey === false || (voice.provider === "azure" && !region)
-                    ? voice.provider === "azure"
-                      ? gt`Add key and region`
-                      : gt`Add API key`
-                    : voice.provider === "azure"
-                      ? gt`Manage key and region`
-                      : gt`Manage key`}
+                  {hasKey === false || !connected
+                    ? gt`Set up ${{ provider: providerName }}`
+                    : gt`Manage ${{ provider: providerName }}`}
                 </Button>
-              ) : hasKey === false && environment ? (
+              ) : (hasKey === false || !connected) && environment ? (
                 <p className="text-sm text-muted-foreground">
                   <T>
-                    Ask an administrator on <Var>{environment.label}</Var> to add an API key.
+                    Ask an administrator on <Var>{environment.label}</Var> to set this up.
                   </T>
                 </p>
               ) : null}

@@ -1,7 +1,11 @@
 import * as Schema from "effect/Schema";
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-import { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "./speech.ts";
+import {
+  CloudSpeechAzureOpenAiEndpoint,
+  EnvironmentSpeechModel,
+  EnvironmentSpeechStatus,
+} from "./speech.ts";
 
 const decodeStatus = Schema.decodeUnknownSync(EnvironmentSpeechStatus);
 const encodeStatus = Schema.encodeSync(EnvironmentSpeechStatus);
@@ -94,4 +98,23 @@ it.each([
       }),
     ).toThrow();
   }
+});
+
+describe("Azure OpenAI endpoint", () => {
+  const accepts = Schema.is(CloudSpeechAzureOpenAiEndpoint);
+  it.each([
+    ["contoso.openai.azure.com", true],
+    ["my-res-01.cognitiveservices.azure.com", true],
+    ["team.services.ai.azure.com", true],
+    ["", true],
+    ["https://contoso.openai.azure.com", false],
+    ["contoso.openai.azure.com/path", false],
+    ["contoso.openai.azure.com.evil.example", false],
+    ["evil.example", false],
+    ["a.b.openai.azure.com", false],
+    ["contoso.openai.azure.com:8443", false],
+    ["localhost", false],
+  ])("the key may be sent to %j: %s", (endpoint, allowed) => {
+    expect(accepts(endpoint)).toBe(allowed);
+  });
 });

@@ -4,6 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { CloudSpeechError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
 import type {
+  CloudSpeechConnection,
   CloudSpeechCredentialProvider,
   CloudSpeechModelId,
   CloudSpeechProvider,
@@ -128,13 +129,17 @@ export const setCloudSpeechKey = (
       }),
   });
 
-export const setAzureSpeechRegion = (prepared: PreparedConnection, region: string) =>
+/** Saves where a read-aloud provider is reached; fields left out keep their value. */
+export const setCloudSpeechConnection = (
+  prepared: PreparedConnection,
+  payload: CloudSpeechConnection,
+) =>
   request({
     group: "voice",
     prepared,
     method: "POST",
-    path: (urls) => urls.setCloudRegion(),
-    run: ({ client, headers }) => client.setCloudRegion({ headers, payload: { region } }),
+    path: (urls) => urls.setCloudConnection(),
+    run: ({ client, headers }) => client.setCloudConnection({ headers, payload }),
   });
 
 export const getCloudSpeechVoices = (prepared: PreparedConnection) =>

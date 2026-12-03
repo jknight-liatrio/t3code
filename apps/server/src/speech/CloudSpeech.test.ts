@@ -57,6 +57,7 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
       xai: true,
       openrouter: false,
       azure: false,
+      azureOpenAi: false,
     });
     yield* Effect.flip(transcribe(new Uint8Array(3)));
     expect(upstream).not.toHaveBeenCalled();
@@ -225,48 +226,51 @@ const synthesisLayer = CloudSpeech.layer.pipe(
 const mp3 = () =>
   new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } });
 
-it.effect("reads text aloud through OpenAI with the chosen model and voice", () =>
+it.effect("reads text aloud through an Azure OpenAI deployment once it is fully set up", () =>
   Effect.gen(function* () {
     const service = yield* CloudSpeech.CloudSpeech;
     const upstream = vi.fn<typeof fetch>(async () => mp3());
-    const synthesize = (model?: string) =>
-      service
-        .synthesize("openai", {
-          text: "Hello <world>",
-          voice: "coral",
-          ...(model ? { model } : {}),
-        })
-        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
-    expect(yield* Effect.flip(synthesize())).toMatchObject({
-      provider: "openai",
-      reason: "missing-key",
-    });
+    const synthesize = service
+      .synthesize("azureOpenAi", { text: "Hello <world>", voice: "coral" })
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    const refusal = (reason: string) => ({ provider: "azureOpenAi", reason });
+    // A key for OpenAI's own API never authorizes an Azure OpenAI request.
+    yield* service.setKey("openai", Redacted.make("other"));
+    expect(yield* Effect.flip(synthesize)).toMatchObject(refusal("missing-key"));
+    yield* service.setKey("azureOpenAi", Redacted.make("chosen"));
+    expect(yield* Effect.flip(synthesize)).toMatchObject(refusal("missing-endpoint"));
+    yield* service.setConnection({ endpoint: "contoso.openai.azure.com" });
+    expect(yield* Effect.flip(synthesize)).toMatchObject(refusal("missing-deployment"));
     expect(upstream).not.toHaveBeenCalled();
-    yield* service.setKey("openai", Redacted.make("chosen"));
-    expect([...(yield* synthesize())]).toEqual([1, 2, 3]);
+    yield* service.setConnection({ deployment: "gpt-4o-mini-tts" });
+
+    expect([...(yield* synthesize)]).toEqual([1, 2, 3]);
     const [url, init] = upstream.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.openai.com/v1/audio/speech");
+    expect(String(url)).toBe(
+      "https://contoso.openai.azure.com/openai/deployments/gpt-4o-mini-tts/audio/speech?api-version=2025-03-01-preview",
+    );
     expect(init?.redirect).toBe("error");
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer chosen");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("api-key")).toBe("chosen");
+    expect(headers.get("authorization")).toBeNull();
     expect(JSON.parse(new TextDecoder().decode(init?.body as Uint8Array))).toEqual({
       model: "gpt-4o-mini-tts",
       input: "Hello <world>",
       voice: "coral",
       response_format: "mp3",
     });
-    yield* synthesize("tts-1-hd");
-    expect(
-      JSON.parse(new TextDecoder().decode(upstream.mock.calls[1]![1]?.body as Uint8Array)).model,
-    ).toBe("tts-1-hd");
     for (const [status, reason] of [
       [401, "rejected-key"],
       [429, "rate-limit"],
-      [400, "voice-unavailable"],
+      [404, "voice-unavailable"],
       [500, "unavailable"],
     ] as const) {
       upstream.mockResolvedValueOnce(new Response("sensitive upstream diagnostic", { status }));
-      expect(yield* Effect.flip(synthesize())).toMatchObject({ provider: "openai", reason });
+      expect(yield* Effect.flip(synthesize)).toMatchObject(refusal(reason));
     }
+    // Saving the region of another provider leaves this one's connection alone.
+    yield* service.setConnection({ region: "eastus" });
+    expect([...(yield* synthesize)]).toEqual([1, 2, 3]);
   }).pipe(Effect.provide(synthesisLayer)),
 );
 
@@ -286,7 +290,7 @@ it.effect("reads text aloud through Azure only once a key and region are saved",
     expect(yield* Effect.flip(synthesize)).toMatchObject({ reason: "missing-region" });
     expect(yield* Effect.flip(run(service.voices))).toMatchObject({ reason: "missing-region" });
     expect(upstream).not.toHaveBeenCalled();
-    yield* service.setAzureRegion("westeurope");
+    yield* service.setConnection({ region: "westeurope" });
 
     expect([...(yield* synthesize)]).toEqual([1, 2, 3]);
     const [url, init] = upstream.mock.calls[0]!;

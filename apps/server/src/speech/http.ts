@@ -147,11 +147,11 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       )
       .handle(
-        "setCloudRegion",
-        Effect.fn("environment.voice.setCloudRegion")(function* (args) {
+        "setCloudConnection",
+        Effect.fn("environment.voice.setCloudConnection")(function* (args) {
           yield* guard(args.endpoint.name, AuthSettingsWriteScope);
           yield* cloud
-            .setAzureRegion(args.payload.region)
+            .setConnection(args.payload)
             .pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error)));
         }),
       )

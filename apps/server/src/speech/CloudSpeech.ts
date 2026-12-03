@@ -5,11 +5,11 @@ import {
   CloudSpeechModelId,
   CloudSpeechSlug,
   CloudSpeechSynthesisError,
+  type CloudSpeechConnection,
   type CloudSpeechCredentialProvider,
   type CloudSpeechSynthesisProvider,
   type CloudSpeechSynthesisRequest,
   type CloudSpeechVoice,
-  DEFAULT_OPENAI_SPEECH_MODEL,
   SettingsSecretValue,
   isSecretReference,
   type SecretReference,
@@ -41,7 +41,10 @@ const endpoints = {
 };
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
-const OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
+// The endpoint schema admits only Azure's own resource domains, so the key cannot go elsewhere.
+const AZURE_OPENAI_API_VERSION = "2025-03-01-preview";
+const azureOpenAiSpeechUrl = (endpoint: string, deployment: string) =>
+  `https://${endpoint}/openai/deployments/${encodeURIComponent(deployment)}/audio/speech?api-version=${AZURE_OPENAI_API_VERSION}`;
 // The region schema admits only a bare region name, so this cannot name another host.
 const azureSpeechUrl = (region: string, path: string) =>
   `https://${region}.tts.speech.microsoft.com/cognitiveservices/${path}`;
@@ -158,7 +161,10 @@ export class CloudSpeech extends Context.Service<
       options: SpeechTranscriptionOptions,
       model?: string | undefined,
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
-    readonly setAzureRegion: (region: string) => Effect.Effect<void, ServerSettingsError>;
+    /** Saves where a read-aloud provider is reached; fields left out keep their value. */
+    readonly setConnection: (
+      connection: CloudSpeechConnection,
+    ) => Effect.Effect<void, ServerSettingsError>;
     /** The Azure voices the saved key and region can use. */
     readonly voices: Effect.Effect<
       ReadonlyArray<CloudSpeechVoice>,
@@ -182,11 +188,12 @@ export const layer = Layer.effect(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
     const configured = credentials.pipe(
-      Effect.map(({ openai, xai, openrouter, azure }) => ({
+      Effect.map(({ openai, xai, openrouter, azure, azureOpenAi }) => ({
         openai: Boolean(openai),
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
         azure: Boolean(azure),
+        azureOpenAi: Boolean(azureOpenAi),
       })),
     );
     const readKey = Effect.fnUntraced(function* <E>(
@@ -319,8 +326,16 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    const setAzureRegion = Effect.fn("CloudSpeech.setAzureRegion")(function* (region: string) {
-      yield* settings.updateSettings({ cloudSpeechAzureRegion: region });
+    const setConnection = Effect.fn("CloudSpeech.setConnection")(function* ({
+      region,
+      endpoint,
+      deployment,
+    }: CloudSpeechConnection) {
+      yield* settings.updateSettings({
+        ...(region === undefined ? {} : { cloudSpeechAzureRegion: region }),
+        ...(endpoint === undefined ? {} : { cloudSpeechAzureOpenAiEndpoint: endpoint }),
+        ...(deployment === undefined ? {} : { cloudSpeechAzureOpenAiDeployment: deployment }),
+      });
     });
     const azureAccess = Effect.fnUntraced(function* () {
       const fail = (reason: CloudSpeechSynthesisError["reason"]) =>
@@ -397,14 +412,21 @@ export const layer = Layer.effect(
             ),
           );
         } else {
-          const saved = (yield* credentials).openai;
+          const {
+            cloudSpeechCredentials,
+            cloudSpeechAzureOpenAiEndpoint: endpoint,
+            cloudSpeechAzureOpenAiDeployment: deployment,
+          } = yield* settings.getSettings;
+          const saved = cloudSpeechCredentials.azureOpenAi;
           if (!saved) return yield* fail("missing-key");
+          if (!endpoint) return yield* fail("missing-endpoint");
+          if (!deployment) return yield* fail("missing-deployment");
           source = saved;
           const key = yield* readKey(source, () => fail("unreadable-key"));
-          upstream = HttpClientRequest.post(OPENAI_SPEECH_URL).pipe(
-            HttpClientRequest.bearerToken(Redacted.make(key)),
+          upstream = HttpClientRequest.post(azureOpenAiSpeechUrl(endpoint, deployment)).pipe(
+            HttpClientRequest.setHeader("api-key", key),
             HttpClientRequest.bodyJsonUnsafe({
-              model: request.model ?? DEFAULT_OPENAI_SPEECH_MODEL,
+              model: deployment,
               input: request.text,
               voice: request.voice,
               response_format: "mp3",
@@ -427,7 +449,7 @@ export const layer = Layer.effect(
       models,
       setKey,
       transcribe,
-      setAzureRegion,
+      setConnection,
       voices,
       synthesize,
     });

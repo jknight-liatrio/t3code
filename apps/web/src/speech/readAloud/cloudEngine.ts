@@ -36,7 +36,6 @@ function synthesize(
     synthesizeCloudSpeech(prepared, voice.provider, {
       text,
       voice: voice.voice,
-      ...(voice.provider === "openai" ? { model: voice.model } : {}),
     }).pipe(
       Effect.map((audio): Synthesized => ({ audio })),
       Effect.catch((error) =>

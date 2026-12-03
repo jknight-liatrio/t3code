@@ -1,5 +1,6 @@
 import {
   CLOUD_SPEECH_LABELS,
+  CLOUD_SPEECH_SYNTHESIS_NAMES,
   CloudSpeechCredentialProvider,
   EasDeviceHostConfig,
   isSecretReference,
@@ -120,7 +121,7 @@ export function secretProviderUses(
             {
               id: `voice:${provider}`,
               label: resolve(
-                msg`Voice · ${{ provider: provider === "azure" ? "Azure Speech" : CLOUD_SPEECH_LABELS[provider] }}`,
+                msg`Voice · ${{ provider: provider === "azure" || provider === "azureOpenAi" ? CLOUD_SPEECH_SYNTHESIS_NAMES[provider] : CLOUD_SPEECH_LABELS[provider] }}`,
               ),
             },
           ]

@@ -18,7 +18,7 @@ export {
   getCloudSpeechKeys,
   getCloudSpeechModels,
   getCloudSpeechVoices,
-  setAzureSpeechRegion,
+  setCloudSpeechConnection,
   synthesizeCloudSpeech,
   requireCloudSpeechKey,
   setCloudSpeechKey,

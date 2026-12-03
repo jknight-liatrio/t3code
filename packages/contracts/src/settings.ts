@@ -55,9 +55,12 @@ import {
 } from "./providerInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
+  CloudSpeechAzureOpenAiDeployment,
+  CloudSpeechAzureOpenAiEndpoint,
   CloudSpeechAzureRegion,
   CloudSpeechModelId,
   CloudSpeechSlug,
+  CloudSpeechSynthesisProvider,
   SpeechAcceleration,
   SpeechCorrectionCue,
   SpeechCustomWords,
@@ -424,21 +427,34 @@ export const VoiceTranscriptionDestination = Schema.Union([
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
 /** The voice that reads responses aloud. Cloud voices are synthesized by the thread's environment. */
-export const ReadAloudVoice = Schema.Union([
+const ReadAloudVoiceChoice = Schema.Union([
   /** An empty `voiceURI` is the system default voice. */
   Schema.Struct({ kind: Schema.Literal("device"), voiceURI: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal("cloud"),
-    provider: Schema.Literal("openai"),
-    model: CloudSpeechSlug,
-    voice: CloudSpeechSlug,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("cloud"),
-    provider: Schema.Literal("azure"),
+    provider: CloudSpeechSynthesisProvider,
     voice: CloudSpeechSlug,
   }),
 ]);
+export const ReadAloudVoice = Schema.Union([
+  ReadAloudVoiceChoice,
+  // Saved before read aloud moved from OpenAI's own API to Azure OpenAI deployments.
+  Schema.Struct({ kind: Schema.Literal("cloud"), provider: Schema.Literal("openai") }),
+]).pipe(
+  Schema.decodeTo(
+    Schema.toType(ReadAloudVoiceChoice),
+    SchemaTransformation.transform<
+      typeof ReadAloudVoiceChoice.Type,
+      typeof ReadAloudVoiceChoice.Type | { readonly kind: "cloud"; readonly provider: "openai" }
+    >({
+      decode: (voice) =>
+        voice.kind === "cloud" && voice.provider === "openai"
+          ? { kind: "device", voiceURI: "" }
+          : voice,
+      encode: (voice) => voice,
+    }),
+  ),
+);
 export type ReadAloudVoice = typeof ReadAloudVoice.Type;
 
 export const ClientSettingsSchema = Schema.Struct({
@@ -1453,6 +1469,7 @@ export const CloudSpeechCredentials = Schema.Struct({
   xai: CloudSpeechCredential,
   openrouter: CloudSpeechCredential,
   azure: CloudSpeechCredential,
+  azureOpenAi: CloudSpeechCredential,
 });
 
 export const ServerSettings = Schema.Struct({
@@ -1494,7 +1511,15 @@ export const ServerSettings = Schema.Struct({
   /** Lets clients reach this machine's loopback ports over `/api/preview/tunnel`. */
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
-    Schema.withDecodingDefault(Effect.succeed({ openai: "", xai: "", openrouter: "", azure: "" })),
+    Schema.withDecodingDefault(
+      Effect.succeed({ openai: "", xai: "", openrouter: "", azure: "", azureOpenAi: "" }),
+    ),
+  ),
+  cloudSpeechAzureOpenAiEndpoint: CloudSpeechAzureOpenAiEndpoint.pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  cloudSpeechAzureOpenAiDeployment: CloudSpeechAzureOpenAiDeployment.pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
   ),
   cloudSpeechAzureRegion: CloudSpeechAzureRegion.pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
@@ -1978,9 +2003,12 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       azure: Schema.optionalKey(SettingsSecretValue),
+      azureOpenAi: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
   cloudSpeechAzureRegion: Schema.optionalKey(CloudSpeechAzureRegion),
+  cloudSpeechAzureOpenAiEndpoint: Schema.optionalKey(CloudSpeechAzureOpenAiEndpoint),
+  cloudSpeechAzureOpenAiDeployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
