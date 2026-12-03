@@ -87,14 +87,20 @@ export const CloudSpeechCredentialProvider = Schema.Literals([
 ]);
 export type CloudSpeechCredentialProvider = typeof CloudSpeechCredentialProvider.Type;
 
-/** `azureOpenAi` is a GPT speech model deployed on Azure OpenAI; `azure` is Azure Speech. */
-export const CloudSpeechSynthesisProvider = Schema.Literals(["azureOpenAi", "azure"]);
+/**
+ * `openai` is OpenAI's own API, `azureOpenAi` a GPT speech model deployed on Azure OpenAI, and
+ * `azure` Azure Speech.
+ */
+export const CloudSpeechSynthesisProvider = Schema.Literals(["openai", "azureOpenAi", "azure"]);
 export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;
 export const CLOUD_SPEECH_SYNTHESIS_NAMES = {
+  openai: "OpenAI",
   azureOpenAi: "Azure OpenAI",
   azure: "Azure Speech",
 } as const;
 
+export const OPENAI_SPEECH_MODELS = ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"] as const;
+export const DEFAULT_OPENAI_SPEECH_MODEL = "gpt-4o-mini-tts";
 /** The voices OpenAI's speech models offer, whichever deployment serves them. */
 export const OPENAI_SPEECH_VOICES = [
   "alloy",
@@ -149,6 +155,8 @@ export const CloudSpeechSynthesisRequest = Schema.Struct({
     Schema.isMaxLength(CLOUD_SPEECH_SYNTHESIS_MAX_TEXT),
   ),
   voice: CloudSpeechSlug,
+  /** OpenAI only: an Azure OpenAI deployment and an Azure Speech voice each fix their model. */
+  model: Schema.optionalKey(CloudSpeechSlug),
 });
 export type CloudSpeechSynthesisRequest = typeof CloudSpeechSynthesisRequest.Type;
 

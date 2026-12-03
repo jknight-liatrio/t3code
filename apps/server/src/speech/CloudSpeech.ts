@@ -10,6 +10,7 @@ import {
   type CloudSpeechSynthesisProvider,
   type CloudSpeechSynthesisRequest,
   type CloudSpeechVoice,
+  DEFAULT_OPENAI_SPEECH_MODEL,
   SettingsSecretValue,
   isSecretReference,
   type SecretReference,
@@ -41,6 +42,7 @@ const endpoints = {
 };
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
+const OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
 // The endpoint schema admits only Azure's own resource domains, so the key cannot go elsewhere.
 const AZURE_OPENAI_API_VERSION = "2025-03-01-preview";
 const azureOpenAiSpeechUrl = (endpoint: string, deployment: string) =>
@@ -410,6 +412,20 @@ export const layer = Layer.effect(
               azureSsml(request.voice, request.text),
               "application/ssml+xml",
             ),
+          );
+        } else if (provider === "openai") {
+          const saved = (yield* credentials).openai;
+          if (!saved) return yield* fail("missing-key");
+          source = saved;
+          const key = yield* readKey(source, () => fail("unreadable-key"));
+          upstream = HttpClientRequest.post(OPENAI_SPEECH_URL).pipe(
+            HttpClientRequest.bearerToken(Redacted.make(key)),
+            HttpClientRequest.bodyJsonUnsafe({
+              model: request.model ?? DEFAULT_OPENAI_SPEECH_MODEL,
+              input: request.text,
+              voice: request.voice,
+              response_format: "mp3",
+            }),
           );
         } else {
           const {

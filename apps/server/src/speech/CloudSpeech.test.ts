@@ -321,3 +321,37 @@ it.effect("reads text aloud through Azure only once a key and region are saved",
     expect((yield* service.configured).azure).toBe(true);
   }).pipe(Effect.provide(synthesisLayer)),
 );
+
+it.effect("reads text aloud through OpenAI's own API with the chosen model", () =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech;
+    const upstream = vi.fn<typeof fetch>(async () => mp3());
+    const synthesize = (model?: string) =>
+      service
+        .synthesize("openai", { text: "Hello", voice: "coral", ...(model ? { model } : {}) })
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    // An Azure OpenAI key never authorizes a request to OpenAI.
+    yield* service.setKey("azureOpenAi", Redacted.make("other"));
+    expect(yield* Effect.flip(synthesize())).toMatchObject({
+      provider: "openai",
+      reason: "missing-key",
+    });
+    expect(upstream).not.toHaveBeenCalled();
+    yield* service.setKey("openai", Redacted.make("chosen"));
+    expect([...(yield* synthesize())]).toEqual([1, 2, 3]);
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.openai.com/v1/audio/speech");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer chosen");
+    expect(new Headers(init?.headers).get("api-key")).toBeNull();
+    expect(JSON.parse(new TextDecoder().decode(init?.body as Uint8Array))).toEqual({
+      model: "gpt-4o-mini-tts",
+      input: "Hello",
+      voice: "coral",
+      response_format: "mp3",
+    });
+    yield* synthesize("tts-1-hd");
+    expect(
+      JSON.parse(new TextDecoder().decode(upstream.mock.calls[1]![1]?.body as Uint8Array)).model,
+    ).toBe("tts-1-hd");
+  }).pipe(Effect.provide(synthesisLayer)),
+);

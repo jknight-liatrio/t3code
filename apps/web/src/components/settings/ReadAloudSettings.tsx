@@ -15,7 +15,9 @@ import {
   CloudSpeechAzureOpenAiEndpoint,
   CloudSpeechAzureRegion,
   DEFAULT_AZURE_SPEECH_VOICE,
+  DEFAULT_OPENAI_SPEECH_MODEL,
   DEFAULT_OPENAI_SPEECH_VOICE,
+  OPENAI_SPEECH_MODELS,
   OPENAI_SPEECH_VOICES,
   type ServerSettings,
   type CloudSpeechSynthesisProvider,
@@ -96,6 +98,8 @@ function connectionSaved(
   provider: CloudSpeechSynthesisProvider,
   settings: ServerSettings | undefined,
 ) {
+  // OpenAI's own API has one address, so its key is all it needs.
+  if (provider === "openai") return true;
   return provider === "azure"
     ? Boolean(settings?.cloudSpeechAzureRegion)
     : Boolean(
@@ -121,6 +125,13 @@ function useCloudRead<A, E>(
 }
 
 function defaultVoice(engine: Engine): ReadAloudVoice {
+  if (engine === "openai")
+    return {
+      kind: "cloud",
+      provider: "openai",
+      model: DEFAULT_OPENAI_SPEECH_MODEL,
+      voice: DEFAULT_OPENAI_SPEECH_VOICE,
+    };
   if (engine === "azureOpenAi")
     return { kind: "cloud", provider: "azureOpenAi", voice: DEFAULT_OPENAI_SPEECH_VOICE };
   if (engine === "azure")
@@ -219,12 +230,17 @@ function CloudReadAloudKeyDialog({
   const connection =
     provider === "azure"
       ? { region: draftRegion }
-      : { endpoint: draftEndpoint, deployment: draftDeployment };
-  const connectionValid = provider === "azure" ? regionValid : endpointValid && deploymentValid;
+      : provider === "azureOpenAi"
+        ? { endpoint: draftEndpoint, deployment: draftDeployment }
+        : {};
+  const connectionValid =
+    provider === "openai" ||
+    (provider === "azure" ? regionValid : endpointValid && deploymentValid);
   const connectionChanged =
-    provider === "azure"
+    provider !== "openai" &&
+    (provider === "azure"
       ? draftRegion !== savedRegion
-      : draftEndpoint !== savedEndpoint || draftDeployment !== savedDeployment;
+      : draftEndpoint !== savedEndpoint || draftDeployment !== savedDeployment);
   const canSubmit =
     prepared !== null &&
     keyValid &&
@@ -309,6 +325,12 @@ function CloudReadAloudKeyDialog({
                     : gt`The region of your Azure Speech resource, as the Azure portal shows it.`}
                 </p>
               </>
+            ) : provider === "openai" ? (
+              saved ? (
+                <p className="text-sm text-muted-foreground">
+                  <T>Dictation with OpenAI uses the same key.</T>
+                </p>
+              ) : null
             ) : (
               <>
                 <Label htmlFor={endpointId}>{gt`Resource endpoint`}</Label>
@@ -451,7 +473,10 @@ export function ReadAloudSettings() {
     device: gt`This device`,
     ...CLOUD_SPEECH_SYNTHESIS_NAMES,
   };
-  const engines: Engine[] = [DEVICE, ...(environment ? (["azureOpenAi", "azure"] as const) : [])];
+  const engines: Engine[] = [
+    DEVICE,
+    ...(environment ? (["openai", "azureOpenAi", "azure"] as const) : []),
+  ];
   const selectedDeviceVoice =
     voice.kind === "device"
       ? deviceVoices.find((candidate) => candidate.voiceURI === voice.voiceURI)
@@ -555,7 +580,28 @@ export function ReadAloudSettings() {
                   </SelectPopup>
                 </Select>
               ) : null}
-              {voice.provider === "azureOpenAi" ? (
+              {voice.provider === "openai" ? (
+                <div className="w-56">
+                  <Select
+                    value={voice.model ?? DEFAULT_OPENAI_SPEECH_MODEL}
+                    onValueChange={(model) => {
+                      if (model) setVoice({ ...voice, model });
+                    }}
+                  >
+                    <SelectTrigger size="sm" aria-label={gt`OpenAI speech model`}>
+                      <SelectValue>{voice.model ?? DEFAULT_OPENAI_SPEECH_MODEL}</SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup alignItemWithTrigger={false}>
+                      {OPENAI_SPEECH_MODELS.map((model) => (
+                        <SelectItem key={model} value={model}>
+                          {model}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </div>
+              ) : null}
+              {voice.provider === "openai" || voice.provider === "azureOpenAi" ? (
                 <div className="w-56">
                   <Select
                     value={voice.voice}
@@ -563,7 +609,7 @@ export function ReadAloudSettings() {
                       if (next) setVoice({ ...voice, voice: next });
                     }}
                   >
-                    <SelectTrigger size="sm" aria-label={gt`Azure OpenAI voice`}>
+                    <SelectTrigger size="sm" aria-label={gt`${{ provider: providerName }} voice`}>
                       <SelectValue>{voice.voice}</SelectValue>
                     </SelectTrigger>
                     <SelectPopup alignItemWithTrigger={false}>

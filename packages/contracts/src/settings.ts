@@ -427,34 +427,17 @@ export const VoiceTranscriptionDestination = Schema.Union([
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
 /** The voice that reads responses aloud. Cloud voices are synthesized by the thread's environment. */
-const ReadAloudVoiceChoice = Schema.Union([
+export const ReadAloudVoice = Schema.Union([
   /** An empty `voiceURI` is the system default voice. */
   Schema.Struct({ kind: Schema.Literal("device"), voiceURI: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal("cloud"),
     provider: CloudSpeechSynthesisProvider,
     voice: CloudSpeechSlug,
+    /** OpenAI only; the other providers fix the model on the environment. */
+    model: Schema.optionalKey(CloudSpeechSlug),
   }),
 ]);
-export const ReadAloudVoice = Schema.Union([
-  ReadAloudVoiceChoice,
-  // Saved before read aloud moved from OpenAI's own API to Azure OpenAI deployments.
-  Schema.Struct({ kind: Schema.Literal("cloud"), provider: Schema.Literal("openai") }),
-]).pipe(
-  Schema.decodeTo(
-    Schema.toType(ReadAloudVoiceChoice),
-    SchemaTransformation.transform<
-      typeof ReadAloudVoiceChoice.Type,
-      typeof ReadAloudVoiceChoice.Type | { readonly kind: "cloud"; readonly provider: "openai" }
-    >({
-      decode: (voice) =>
-        voice.kind === "cloud" && voice.provider === "openai"
-          ? { kind: "device", voiceURI: "" }
-          : voice,
-      encode: (voice) => voice,
-    }),
-  ),
-);
 export type ReadAloudVoice = typeof ReadAloudVoice.Type;
 
 export const ClientSettingsSchema = Schema.Struct({

@@ -37,7 +37,7 @@ Set it up in **Settings → Voice → Read aloud**:
 
 - **Read responses automatically**: Reads each response when the agent finishes, in the thread you have open. A thread you open after it finished stays silent.
 - **Voice**: **This device** uses a voice installed on your computer and sends nothing anywhere. On Linux, install system voices (speech-dispatcher) if none are listed.
-- **Azure OpenAI** and **Azure Speech** voices sound more natural, but each response you read aloud is sent to that provider by the environment the thread runs on. Set the provider up on that environment: Azure OpenAI needs your resource's endpoint, the name of a text-to-speech deployment and an API key; Azure Speech needs an API key and your Speech resource's region. Each environment needs its own setup.
+- **OpenAI**, **Azure OpenAI** and **Azure Speech** voices sound more natural, but each response you read aloud is sent to that provider by the environment the thread runs on. Set the provider up on that environment: OpenAI needs an API key (the one saved for dictation is reused); Azure OpenAI needs your resource's endpoint, the name of a text-to-speech deployment and an API key; Azure Speech needs an API key and your Speech resource's region. Each environment needs its own setup.
 
 ## Voice conversation
 
