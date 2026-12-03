@@ -50,6 +50,8 @@ function speechOf(state: VoiceInputState): VoiceInputs["speech"] {
 
 export interface VoiceConversationInput {
   readonly threadKey: string;
+  /** False while a live voice model runs the conversation instead. */
+  readonly enabled: boolean;
   /** The thread is out of sight, where a conversation cannot go on. */
   readonly hidden: boolean;
   readonly speech: {
@@ -77,7 +79,7 @@ export interface VoiceConversationInput {
  */
 export function useVoiceConversation(input: VoiceConversationInput): { readonly active: boolean } {
   const { threadKey } = input;
-  const active = useVoiceConversationActive(threadKey);
+  const active = useVoiceConversationActive(threadKey) && input.enabled;
   const speaking = useVoiceConversationStore(
     (state) => state.threadKey === threadKey && state.phase === "speaking",
   );

@@ -42,6 +42,32 @@ export function setVoiceConversationTimelineBusy(threadKey: string, timelineBusy
     useVoiceConversationStore.setState({ timelineBusy });
 }
 
+/** A response the thread's agent finished, in the form the read-aloud voice takes. */
+export interface VoiceConversationResponse {
+  readonly threadKey: string;
+  readonly messageId: string;
+  readonly markdown: string;
+}
+
+let liveResponseHandler: ((response: VoiceConversationResponse) => void) | null = null;
+
+/** A live voice model tells the person about responses itself; returns the unregister. */
+export function takeVoiceConversationResponses(
+  handler: (response: VoiceConversationResponse) => void,
+): () => void {
+  liveResponseHandler = handler;
+  return () => {
+    if (liveResponseHandler === handler) liveResponseHandler = null;
+  };
+}
+
+/** Hands a finished response to the live voice model. False when none is in conversation. */
+export function deliverVoiceConversationResponse(response: VoiceConversationResponse): boolean {
+  if (!liveResponseHandler) return false;
+  liveResponseHandler(response);
+  return true;
+}
+
 export function useVoiceConversationActive(threadKey: string | null): boolean {
   return useVoiceConversationStore((state) => threadKey !== null && state.threadKey === threadKey);
 }

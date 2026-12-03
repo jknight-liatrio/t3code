@@ -779,6 +779,8 @@ export const ServerConfig = Schema.Struct({
   threadFindProgressive: Schema.optionalKey(Schema.Boolean),
   /** Serves `/api/voice/cloud/:provider/speech`, so cloud read-aloud voices can be offered. */
   cloudSpeechSynthesis: Schema.optionalKey(Schema.Boolean),
+  /** Serves `/api/voice/live/:provider/session`, so a live voice model can run a conversation. */
+  liveVoiceSessions: Schema.optionalKey(Schema.Boolean),
   featureFlags: Schema.optionalKey(ServerFeatureFlags),
   /** Settings patches may carry `secretProviders`; older servers drop the key without an error. */
   secretProviderSettings: Schema.optionalKey(Schema.Boolean),

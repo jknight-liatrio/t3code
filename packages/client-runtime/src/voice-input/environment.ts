@@ -4,6 +4,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { CloudSpeechError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
 import type {
+  LiveVoiceProvider,
+  LiveVoiceSessionRequest,
   CloudSpeechConnection,
   CloudSpeechCredentialProvider,
   CloudSpeechModelId,
@@ -165,6 +167,22 @@ export const synthesizeCloudSpeech = (
     path: (urls) => urls.synthesizeCloud({ params: { provider } }),
     run: ({ client, headers }) =>
       client.synthesizeCloud({ headers, params: { provider }, payload }),
+  });
+
+/** Exchanges the browser's WebRTC offer for a live voice session's answer. */
+export const createLiveVoiceSession = (
+  prepared: PreparedConnection,
+  provider: LiveVoiceProvider,
+  payload: LiveVoiceSessionRequest,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 40_000,
+    path: (urls) => urls.createLiveSession({ params: { provider } }),
+    run: ({ client, headers }) =>
+      client.createLiveSession({ headers, params: { provider }, payload }),
   });
 
 export const transcribeCloudPcm = (

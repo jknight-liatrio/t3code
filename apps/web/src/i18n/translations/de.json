@@ -18036,6 +18036,8 @@
   "a7c4cc6a63a649c4": "Name des Sprach-Deployments",
   "9fd1934a986739a0": "Gib den Namen des Deployments ein; erlaubt sind Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche.",
   "50b0af098fade184": "Der Name, den du einem Text-zu-Sprache-Modell-Deployment auf dieser Ressource gegeben hast.",
+  "defbaa53a6e0abfd": "Name des Live-Deployments",
+  "0834ca110e4c1fd6": "Der Name, den du einem gpt-live-1-Deployment für Sprachunterhaltungen gegeben hast. Leer lassen, wenn du keines hast.",
   "6b9d6a0f56a45875": "So klingen deine Antworten, wenn T3 Code sie vorliest.",
   "6168f48de4df4dd2": "Antworten automatisch vorlesen",
   "e596bc580080551b": "Liest jede Antwort im geöffneten Thread vor, sobald der Agent fertig ist.",
@@ -18058,6 +18060,11 @@
   "c6868806cdf16940": "In einer Sprachunterhaltung stoppt Hineinsprechen die Antwort und startet das Zuhören. Funktioniert am besten mit Kopfhörern; über Lautsprecher kann sich die Antwort selbst unterbrechen.",
   "8fc4dce899fef48a": "Per Sprache genehmigen",
   "e882bac129a1c252": "In einer Sprachunterhaltung beantwortet „genehmigen“ oder „ablehnen“ die Genehmigungsanfrage des Agenten. Ein falsch verstandenes oder mitgehörtes Wort kann einen Befehl ausführen, daher ist dies aus, bis du es einschaltest.",
+  "4d58b3e2d9c550ec": "gpt-live-1 für Sprachunterhaltungen verwenden",
+  "4ec7ccad0531fcaf": "Aus: Eine Sprachunterhaltung nutzt Diktat und Vorlesen. Ein: Ein Live-Sprachmodell führt die Unterhaltung. Das wirkt natürlicher, aber dein Mikrofon wird für die Dauer der Unterhaltung an den Anbieter gestreamt und pro Minute abgerechnet, und das Modell gibt die Antworten des Agenten in eigenen Worten wieder.",
+  "aecb6da2dc1659f2": "Aktualisiere die Umgebung, um Sprachunterhaltungen mit einem Live-Sprachmodell zu führen.",
+  "f5582d3e87d10a80": "Anbieter der Live-Stimme",
+  "11ca147c32d60cdb": "Live-Stimme",
   "15cf1e5f6faf65ee": "Keine passende Stimme.",
   "1a2b8bd4b2bcc6c5": "Das Diktieren mit OpenAI verwendet denselben Schlüssel.",
   "e2086f1acaafede1": "Auf diesem Gerät sind keine Stimmen installiert.",
@@ -20749,6 +20756,7 @@
   "f99869a1e4677da1": "vorlesen text zu sprache sprachausgabe tts sprechen anhören automatisch stimme",
   "dabaa39b5fc2377e": "vorlesen text zu sprache sprachausgabe tts sprechen stimme OpenAI Azure neural cloud gerät API-Schlüssel",
   "e685eed396d5e293": "sprachunterhaltung freihändig unterbrechen antwort stoppen sprechen kopfhörer echo",
+  "a6b2f5ff6015c80b": "sprachunterhaltung live echtzeit gpt-live OpenAI Azure sprache zu sprache natürlich",
   "dc4981a135a9ad50": "sprachunterhaltung freihändig gesprochene genehmigung genehmigen ablehnen befehl",
   "3645943f4c91d7ff": "mikrofon eingabe audio gerät reihenfolge priorität bevorzugt",
   "a2fbf8687257120c": "sprache spracheingabe tastatur hotkey halten umschalten auto",
@@ -22384,5 +22392,8 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "a61735590bc753d1": "Die Live-Sprachsitzung wurde beendet.",
+  "6b1440c6c0de5a99": "Der Anbieter hat sie beendet.",
+  "b6feaf19f3082d2b": "Verbindung zur Live-Sprachsitzung fehlgeschlagen. Versuche es erneut."
 }

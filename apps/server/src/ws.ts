@@ -2015,6 +2015,7 @@ export const layerWsRpc = (
           threadFind: true,
           threadFindProgressive: true,
           cloudSpeechSynthesis: true,
+          liveVoiceSessions: true,
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,

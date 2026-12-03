@@ -355,3 +355,63 @@ it.effect("reads text aloud through OpenAI's own API with the chosen model", () 
     ).toBe("tts-1-hd");
   }).pipe(Effect.provide(synthesisLayer)),
 );
+
+it.effect.each(["openai", "azureOpenAi"] as const)(
+  "starts a live voice session through %s and returns its answer",
+  (provider) =>
+    Effect.gen(function* () {
+      const service = yield* CloudSpeech.CloudSpeech;
+      const upstream = vi.fn<typeof fetch>(async () =>
+        Response.json({ session: { id: "live_1" }, transport: { type: "webrtc", sdp: "answer" } }),
+      );
+      const create = service
+        .createLiveSession(provider, { sdp: "offer", voice: "cedar" })
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+      // The other provider's key never starts this one's session.
+      yield* service.setKey(
+        provider === "openai" ? "azureOpenAi" : "openai",
+        Redacted.make("other"),
+      );
+      expect(yield* Effect.flip(create)).toMatchObject({ provider, reason: "missing-key" });
+      yield* service.setKey(provider, Redacted.make("chosen"));
+      if (provider === "azureOpenAi") {
+        expect(yield* Effect.flip(create)).toMatchObject({ reason: "missing-endpoint" });
+        yield* service.setConnection({ endpoint: "contoso.openai.azure.com" });
+        expect(yield* Effect.flip(create)).toMatchObject({ reason: "missing-deployment" });
+        yield* service.setConnection({ liveDeployment: "my-live" });
+      }
+      expect(upstream).not.toHaveBeenCalled();
+
+      expect(yield* create).toEqual({ sessionId: "live_1", sdp: "answer" });
+      const [url, init] = upstream.mock.calls[0]!;
+      const headers = new Headers(init?.headers);
+      if (provider === "openai") {
+        expect(String(url)).toBe("https://api.openai.com/v1/live/sessions");
+        expect(headers.get("authorization")).toBe("Bearer chosen");
+      } else {
+        expect(String(url)).toBe("https://contoso.openai.azure.com/openai/v1/live/sessions");
+        expect(headers.get("api-key")).toBe("chosen");
+        expect(headers.get("authorization")).toBeNull();
+      }
+      const body = JSON.parse(new TextDecoder().decode(init?.body as Uint8Array));
+      expect(body).toMatchObject({
+        session: {
+          model: provider === "openai" ? "gpt-live-1" : "my-live",
+          delegation: { type: "client" },
+          audio: { output: { voice: "cedar" } },
+        },
+        transport: { type: "webrtc", sdp: "offer" },
+      });
+      // The model's instructions come from the environment, never from the request.
+      expect(body.session.instructions).toContain("coding agent");
+      for (const [status, reason] of [
+        [401, "rejected-key"],
+        [429, "rate-limit"],
+        [404, "model-unavailable"],
+        [500, "unavailable"],
+      ] as const) {
+        upstream.mockResolvedValueOnce(new Response("sensitive upstream diagnostic", { status }));
+        expect(yield* Effect.flip(create)).toMatchObject({ provider, reason });
+      }
+    }).pipe(Effect.provide(synthesisLayer)),
+);

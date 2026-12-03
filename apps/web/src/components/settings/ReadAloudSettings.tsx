@@ -17,6 +17,8 @@ import {
   DEFAULT_AZURE_SPEECH_VOICE,
   DEFAULT_OPENAI_SPEECH_MODEL,
   DEFAULT_OPENAI_SPEECH_VOICE,
+  LIVE_VOICES,
+  LiveVoiceProvider,
   OPENAI_SPEECH_MODELS,
   OPENAI_SPEECH_VOICES,
   type ServerSettings,
@@ -213,25 +215,37 @@ function CloudReadAloudKeyDialog({
   const savedRegion = settings?.cloudSpeechAzureRegion ?? "";
   const savedEndpoint = settings?.cloudSpeechAzureOpenAiEndpoint ?? "";
   const savedDeployment = settings?.cloudSpeechAzureOpenAiDeployment ?? "";
+  const savedLiveDeployment = settings?.cloudSpeechAzureOpenAiLiveDeployment ?? "";
   const [key, setKey] = useState("");
   const [region, setRegion] = useState(savedRegion);
   const [endpoint, setEndpoint] = useState(savedEndpoint);
   const [deployment, setDeployment] = useState(savedDeployment);
+  const [liveDeployment, setLiveDeployment] = useState(savedLiveDeployment);
+  const liveDeploymentId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const draftKey = key.trim();
   const draftRegion = region.trim().toLowerCase();
   const draftEndpoint = endpointHost(endpoint);
   const draftDeployment = deployment.trim();
+  const draftLiveDeployment = liveDeployment.trim();
   const keyValid = draftKey === "" ? saved : isApiKey(draftKey);
   const regionValid = draftRegion !== "" && isRegion(draftRegion);
   const endpointValid = draftEndpoint !== "" && isEndpoint(draftEndpoint);
-  const deploymentValid = draftDeployment !== "" && isDeployment(draftDeployment);
+  // Either deployment can be left out: one reads replies aloud, the other holds conversations.
+  const deploymentValid =
+    isDeployment(draftDeployment) &&
+    isDeployment(draftLiveDeployment) &&
+    (draftDeployment !== "" || draftLiveDeployment !== "");
   const connection =
     provider === "azure"
       ? { region: draftRegion }
       : provider === "azureOpenAi"
-        ? { endpoint: draftEndpoint, deployment: draftDeployment }
+        ? {
+            endpoint: draftEndpoint,
+            deployment: draftDeployment,
+            liveDeployment: draftLiveDeployment,
+          }
         : {};
   const connectionValid =
     provider === "openai" ||
@@ -240,7 +254,9 @@ function CloudReadAloudKeyDialog({
     provider !== "openai" &&
     (provider === "azure"
       ? draftRegion !== savedRegion
-      : draftEndpoint !== savedEndpoint || draftDeployment !== savedDeployment);
+      : draftEndpoint !== savedEndpoint ||
+        draftDeployment !== savedDeployment ||
+        draftLiveDeployment !== savedLiveDeployment);
   const canSubmit =
     prepared !== null &&
     keyValid &&
@@ -363,9 +379,26 @@ function CloudReadAloudKeyDialog({
                   onChange={(event) => setDeployment(event.target.value)}
                 />
                 <p className="text-sm text-muted-foreground">
-                  {draftDeployment && !deploymentValid
+                  {draftDeployment && !isDeployment(draftDeployment)
                     ? gt`Enter the deployment's name, using letters, numbers, dots, dashes or underscores.`
                     : gt`The name you gave a text-to-speech model deployment on that resource.`}
+                </p>
+                <Label htmlFor={liveDeploymentId}>{gt`Live deployment name`}</Label>
+                <Input
+                  id={liveDeploymentId}
+                  name="liveDeployment"
+                  placeholder="gpt-live-1"
+                  value={liveDeployment}
+                  disabled={busy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  onChange={(event) => setLiveDeployment(event.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {draftLiveDeployment && !isDeployment(draftLiveDeployment)
+                    ? gt`Enter the deployment's name, using letters, numbers, dots, dashes or underscores.`
+                    : gt`The name you gave a gpt-live-1 deployment, for voice conversations. Leave empty if you have none.`}
                 </p>
               </>
             )}
@@ -431,7 +464,24 @@ export function ReadAloudSettings() {
   const canManage = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const engine: Engine = voice.kind === "cloud" ? voice.provider : DEVICE;
   const cloud = voice.kind === "cloud";
-  const [keys, refreshKeys] = useCloudRead(cloud && canUse ? prepared : null, getCloudSpeechKeys);
+  const live = useClientSettings((settings) => settings.voiceConversationLive);
+  const liveChoice = useClientSettings((settings) => settings.voiceConversationLiveVoice);
+  const liveAvailable = environment?.serverConfig?.liveVoiceSessions === true;
+  const [keys, refreshKeys] = useCloudRead(
+    (cloud || live) && canUse ? prepared : null,
+    getCloudSpeechKeys,
+  );
+  const liveHasKey = AsyncResult.isSuccess(keys)
+    ? keys.value?.[liveChoice.provider] === true
+    : undefined;
+  const liveSettings = environment?.serverConfig?.settings;
+  const liveConnected =
+    liveChoice.provider === "openai" ||
+    Boolean(
+      liveSettings?.cloudSpeechAzureOpenAiEndpoint &&
+      liveSettings.cloudSpeechAzureOpenAiLiveDeployment,
+    );
+  const liveProviderName = CLOUD_SPEECH_SYNTHESIS_NAMES[liveChoice.provider];
   const hasKey =
     voice.kind === "cloud" && AsyncResult.isSuccess(keys)
       ? keys.value?.[voice.provider] === true
@@ -443,7 +493,7 @@ export function ReadAloudSettings() {
     azureReady && canUse ? prepared : null,
     getCloudSpeechVoices,
   );
-  const [managing, setManaging] = useState(false);
+  const [managing, setManaging] = useState<CloudSpeechSynthesisProvider | null>(null);
   const previewing = useReadAloudStore(
     (state) => state.threadKey === PREVIEW_THREAD_KEY && state.status !== "idle",
   );
@@ -644,7 +694,7 @@ export function ReadAloudSettings() {
                 </p>
               ) : null}
               {canManage ? (
-                <Button size="sm" variant="outline" onClick={() => setManaging(true)}>
+                <Button size="sm" variant="outline" onClick={() => setManaging(voice.provider)}>
                   {hasKey === false || !connected
                     ? gt`Set up ${{ provider: providerName }}`
                     : gt`Manage ${{ provider: providerName }}`}
@@ -692,16 +742,97 @@ export function ReadAloudSettings() {
           />
         }
       />
-      {managing && environment && voice.kind === "cloud" ? (
+      <SettingsRow
+        {...setting("voice-conversation-live")}
+        title={gt`Use gpt-live-1 for voice conversation`}
+        description={
+          liveAvailable
+            ? gt`Off, a voice conversation uses dictation and read aloud. On, a live voice model holds the conversation: it is more natural, but your microphone streams to the provider for as long as the conversation is on, billed by the minute, and it tells you the agent's replies in its own words.`
+            : gt`Update the environment to hold voice conversations with a live voice model.`
+        }
+        control={
+          <Switch
+            aria-label={gt`Use gpt-live-1 for voice conversation`}
+            checked={live}
+            disabled={!liveAvailable && !live}
+            onCheckedChange={(checked) =>
+              void updateClientSettings({ voiceConversationLive: checked })
+            }
+          />
+        }
+      >
+        {live ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 pb-2">
+            <div className="w-44">
+              <Select
+                value={liveChoice.provider}
+                onValueChange={(provider) => {
+                  if (provider)
+                    void updateClientSettings({
+                      voiceConversationLiveVoice: { ...liveChoice, provider },
+                    });
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt`Live voice provider`}>
+                  <SelectValue>{liveProviderName}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup alignItemWithTrigger={false}>
+                  {LiveVoiceProvider.literals.map((provider) => (
+                    <SelectItem key={provider} value={provider}>
+                      {CLOUD_SPEECH_SYNTHESIS_NAMES[provider]}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+            <div className="w-44">
+              <Select
+                value={liveChoice.voice}
+                onValueChange={(next) => {
+                  if (next)
+                    void updateClientSettings({
+                      voiceConversationLiveVoice: { ...liveChoice, voice: next },
+                    });
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={gt`Live voice`}>
+                  <SelectValue>{liveChoice.voice}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup alignItemWithTrigger={false}>
+                  {LIVE_VOICES.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+            </div>
+            {canManage && environment ? (
+              <Button size="sm" variant="outline" onClick={() => setManaging(liveChoice.provider)}>
+                {liveHasKey === false || !liveConnected
+                  ? gt`Set up ${{ provider: liveProviderName }}`
+                  : gt`Manage ${{ provider: liveProviderName }}`}
+              </Button>
+            ) : (liveHasKey === false || !liveConnected) && environment ? (
+              <p className="text-sm text-muted-foreground">
+                <T>
+                  Ask an administrator on <Var>{environment.label}</Var> to set this up.
+                </T>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </SettingsRow>
+      {managing && environment ? (
         <CloudReadAloudKeyDialog
           environment={environment}
-          provider={voice.provider}
-          saved={hasKey === true}
+          provider={managing}
+          saved={AsyncResult.isSuccess(keys) && keys.value?.[managing] === true}
           onSaved={() => {
             refreshKeys();
             refreshAzureVoices();
           }}
-          close={() => setManaging(false)}
+          close={() => setManaging(null)}
         />
       ) : null}
     </SettingsSection>

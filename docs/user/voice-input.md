@@ -49,6 +49,16 @@ Web and desktop can hold a spoken conversation with an agent. Turn it on with th
 - **Approve by voice** (off by default): after "Needs approval", saying only "approve" or "decline" answers the request. Anything else is ignored, and "always allow" stays on screen. Leave this off anywhere other people's voices could be heard.
 - Background speech can be sent to the agent as a message, so end the conversation when you step away.
 
+### Use gpt-live-1
+
+**Settings → Voice → Use gpt-live-1 for voice conversation** switches the conversation to a live voice model, through OpenAI or Azure OpenAI. It is off by default, and turning it off returns to the behaviour above.
+
+- It is more natural: it handles pauses and interruptions itself, and you can talk to it while the agent works.
+- When you ask for work, your own words are sent to the agent. The agent's reply is told to you in the model's words, shortened when long; the full reply is always in the thread.
+- Your microphone streams to the provider for as long as the conversation is on, and the provider bills by the minute. Dictation settings and the read-aloud voice are not used.
+- Set the provider up on the thread's environment: OpenAI needs an API key; Azure OpenAI needs its endpoint, an API key and the name of a gpt-live-1 deployment.
+- **Approve by voice** works the same way: with it on, saying only "approve" or "decline" answers an approval.
+
 ## Microphones and testing
 
 - **Microphone priority**: Rank built-in, wired, Bluetooth, and CarPlay (iOS) devices in **Settings → Voice**—T3 Code uses the first connected device in the list.

@@ -17993,6 +17993,8 @@
   "a7c4cc6a63a649c4": "Nome da implantação de fala",
   "9fd1934a986739a0": "Digite o nome da implantação usando letras, números, pontos, hifens ou sublinhados.",
   "50b0af098fade184": "O nome que você deu a uma implantação de modelo de texto para fala nesse recurso.",
+  "defbaa53a6e0abfd": "Nome da implantação ao vivo",
+  "0834ca110e4c1fd6": "O nome que você deu a uma implantação do gpt-live-1, para conversas por voz. Deixe vazio se não tiver nenhuma.",
   "6b9d6a0f56a45875": "É assim que suas respostas vão soar quando o T3 Code as ler em voz alta.",
   "6168f48de4df4dd2": "Ler respostas automaticamente",
   "e596bc580080551b": "Lê cada resposta em voz alta quando o agente termina, na thread que você tem aberta.",
@@ -18015,6 +18017,11 @@
   "c6868806cdf16940": "Em uma conversa por voz, falar por cima de uma resposta a interrompe e começa a ouvir. Funciona melhor com fones de ouvido; em alto-falantes a resposta pode interromper a si mesma.",
   "8fc4dce899fef48a": "Aprovar por voz",
   "e882bac129a1c252": "Em uma conversa por voz, dizer “aprovar” ou “recusar” responde à solicitação de aprovação do agente. Uma palavra mal entendida ou ouvida por acaso pode executar um comando, então isso fica desativado até você ativar.",
+  "4d58b3e2d9c550ec": "Usar gpt-live-1 na conversa por voz",
+  "4ec7ccad0531fcaf": "Desativado, a conversa por voz usa ditado e leitura em voz alta. Ativado, um modelo de voz ao vivo conduz a conversa: é mais natural, mas seu microfone é transmitido ao provedor enquanto a conversa estiver ativa, com cobrança por minuto, e o modelo conta as respostas do agente com as próprias palavras.",
+  "aecb6da2dc1659f2": "Atualize o ambiente para ter conversas por voz com um modelo de voz ao vivo.",
+  "f5582d3e87d10a80": "Provedor de voz ao vivo",
+  "11ca147c32d60cdb": "Voz ao vivo",
   "15cf1e5f6faf65ee": "Nenhuma voz corresponde.",
   "1a2b8bd4b2bcc6c5": "O ditado com a OpenAI usa a mesma chave.",
   "e2086f1acaafede1": "Não há vozes instaladas neste dispositivo.",
@@ -20705,6 +20712,7 @@
   "f99869a1e4677da1": "ler em voz alta texto para fala tts falar ouvir narrar automático voz",
   "dabaa39b5fc2377e": "ler em voz alta texto para fala tts falar voz OpenAI Azure neural nuvem dispositivo chave de API",
   "e685eed396d5e293": "conversa por voz mãos livres interromper parar resposta falar fones eco",
+  "a6b2f5ff6015c80b": "conversa por voz ao vivo tempo real gpt-live OpenAI Azure fala para fala natural",
   "dc4981a135a9ad50": "conversa por voz mãos livres aprovação falada aprovar recusar comando",
   "3645943f4c91d7ff": "microfone entrada áudio dispositivo ordem prioridade preferido",
   "a2fbf8687257120c": "fala voz teclado atalho manter pressionado alternar automático",
@@ -22330,5 +22338,8 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+  "a61735590bc753d1": "A sessão de voz ao vivo terminou.",
+  "6b1440c6c0de5a99": "O provedor a encerrou.",
+  "b6feaf19f3082d2b": "Não foi possível conectar à sessão de voz ao vivo. Tente novamente."
 }

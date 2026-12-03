@@ -19361,6 +19361,8 @@
   "a7c4cc6a63a649c4": "Nazwa wdrożenia mowy",
   "9fd1934a986739a0": "Wpisz nazwę wdrożenia, używając liter, cyfr, kropek, myślników lub podkreśleń.",
   "50b0af098fade184": "Nazwa nadana wdrożeniu modelu zamiany tekstu na mowę w tym zasobie.",
+  "defbaa53a6e0abfd": "Nazwa wdrożenia na żywo",
+  "0834ca110e4c1fd6": "Nazwa nadana wdrożeniu gpt-live-1 do rozmów głosowych. Pozostaw puste, jeśli go nie masz.",
   "6b9d6a0f56a45875": "Tak będą brzmieć odpowiedzi, gdy T3 Code przeczyta je na głos.",
   "6168f48de4df4dd2": "Czytaj odpowiedzi automatycznie",
   "e596bc580080551b": "Czyta na głos każdą odpowiedź w otwartym wątku, gdy agent skończy.",
@@ -19383,6 +19385,11 @@
   "c6868806cdf16940": "W rozmowie głosowej mówienie w trakcie odpowiedzi zatrzymuje ją i rozpoczyna słuchanie. Najlepiej działa ze słuchawkami; przez głośniki odpowiedź może przerwać samą siebie.",
   "8fc4dce899fef48a": "Zatwierdzaj głosem",
   "e882bac129a1c252": "W rozmowie głosowej powiedzenie „zatwierdź” lub „odrzuć” odpowiada na prośbę agenta o zatwierdzenie. Źle usłyszane lub przypadkowo zasłyszane słowo może uruchomić polecenie, więc ta opcja jest wyłączona, dopóki jej nie włączysz.",
+  "4d58b3e2d9c550ec": "Używaj gpt-live-1 do rozmowy głosowej",
+  "4ec7ccad0531fcaf": "Wyłączone: rozmowa głosowa korzysta z dyktowania i czytania na głos. Włączone: rozmowę prowadzi model głosowy na żywo. Jest naturalniej, ale dźwięk z mikrofonu jest przesyłany do dostawcy przez cały czas trwania rozmowy i rozliczany za minuty, a model przekazuje odpowiedzi agenta własnymi słowami.",
+  "aecb6da2dc1659f2": "Zaktualizuj środowisko, aby prowadzić rozmowy głosowe z modelem głosowym na żywo.",
+  "f5582d3e87d10a80": "Dostawca głosu na żywo",
+  "11ca147c32d60cdb": "Głos na żywo",
   "15cf1e5f6faf65ee": "Brak pasujących głosów.",
   "1a2b8bd4b2bcc6c5": "Dyktowanie z OpenAI używa tego samego klucza.",
   "e2086f1acaafede1": "Na tym urządzeniu nie ma zainstalowanych głosów.",
@@ -22158,6 +22165,7 @@
   "f99869a1e4677da1": "czytaj na głos tekst na mowę synteza mowy tts mów słuchaj automatycznie głos",
   "dabaa39b5fc2377e": "czytaj na głos tekst na mowę synteza mowy tts głos OpenAI Azure neuronowy chmura urządzenie klucz API",
   "e685eed396d5e293": "rozmowa głosowa bez użycia rąk przerwij zatrzymaj odpowiedź mówienie słuchawki echo",
+  "a6b2f5ff6015c80b": "rozmowa głosowa na żywo czas rzeczywisty gpt-live OpenAI Azure mowa na mowę naturalna",
   "dc4981a135a9ad50": "rozmowa głosowa bez użycia rąk zatwierdzanie głosem zatwierdź odrzuć polecenie",
   "3645943f4c91d7ff": "mikrofon wejście urządzenie audio kolejność priorytet preferowany",
   "a2fbf8687257120c": "mowa głos klawiatura skrót przytrzymaj przełącz auto",
@@ -23924,5 +23932,8 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "a61735590bc753d1": "Sesja głosowa na żywo została zakończona.",
+  "6b1440c6c0de5a99": "Zakończył ją dostawca.",
+  "b6feaf19f3082d2b": "Nie udało się połączyć z sesją głosową na żywo. Spróbuj ponownie."
 }

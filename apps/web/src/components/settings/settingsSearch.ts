@@ -651,6 +651,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "voice-conversation-live",
+    title: msg("Use gpt-live-1 for voice conversation"),
+    to: "/settings/voice",
+    searchTerms: [
+      msg("voice conversation live realtime gpt-live OpenAI Azure speech to speech natural"),
+    ],
+  },
+  {
     id: "voice-conversation-approve",
     title: msg("Approve by voice"),
     to: "/settings/voice",

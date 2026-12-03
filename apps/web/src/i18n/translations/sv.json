@@ -17874,6 +17874,8 @@
   "a7c4cc6a63a649c4": "Namn på taldistribution",
   "9fd1934a986739a0": "Ange distributionens namn med bokstäver, siffror, punkter, bindestreck eller understreck.",
   "50b0af098fade184": "Namnet du gav en distribution av en text-till-tal-modell på den resursen.",
+  "defbaa53a6e0abfd": "Namn på live-distribution",
+  "0834ca110e4c1fd6": "Namnet du gav en gpt-live-1-distribution för röstsamtal. Lämna tomt om du inte har någon.",
   "6b9d6a0f56a45875": "Så här låter dina svar när T3 Code läser upp dem.",
   "6168f48de4df4dd2": "Läs upp svar automatiskt",
   "e596bc580080551b": "Läser upp varje svar när agenten är klar, i den tråd du har öppen.",
@@ -17896,6 +17898,11 @@
   "c6868806cdf16940": "I ett röstsamtal stoppas svaret när du talar över det, och lyssnandet börjar. Fungerar bäst med hörlurar; via högtalare kan svaret avbryta sig självt.",
   "8fc4dce899fef48a": "Godkänn med rösten",
   "e882bac129a1c252": "I ett röstsamtal besvarar ”godkänn” eller ”neka” agentens begäran om godkännande. Ett felhört eller överhört ord kan köra ett kommando, så detta är av tills du slår på det.",
+  "4d58b3e2d9c550ec": "Använd gpt-live-1 för röstsamtal",
+  "4ec7ccad0531fcaf": "Av: ett röstsamtal använder diktering och uppläsning. På: en live-röstmodell för samtalet. Det känns naturligare, men din mikrofon strömmas till leverantören så länge samtalet är på och debiteras per minut, och modellen återger agentens svar med egna ord.",
+  "aecb6da2dc1659f2": "Uppdatera miljön för att föra röstsamtal med en live-röstmodell.",
+  "f5582d3e87d10a80": "Leverantör av live-röst",
+  "11ca147c32d60cdb": "Live-röst",
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "1a2b8bd4b2bcc6c5": "Diktering med OpenAI använder samma nyckel.",
   "e2086f1acaafede1": "Inga röster är installerade på den här enheten.",
@@ -20587,6 +20594,7 @@
   "f99869a1e4677da1": "läs upp text till tal talsyntes tts tala lyssna automatiskt röst",
   "dabaa39b5fc2377e": "läs upp text till tal talsyntes tts röst OpenAI Azure neural moln enhet API-nyckel",
   "e685eed396d5e293": "röstsamtal handsfree avbryt stoppa svar tala hörlurar eko",
+  "a6b2f5ff6015c80b": "röstsamtal live realtid gpt-live OpenAI Azure tal till tal naturlig",
   "dc4981a135a9ad50": "röstsamtal handsfree talat godkännande godkänn neka kommando",
   "3645943f4c91d7ff": "mikrofon indata ljud enhet ordning prioritet föredragen",
   "a2fbf8687257120c": "tal röst tangentbord snabbtangent håll växla auto",
@@ -22180,5 +22188,8 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
+  "a61735590bc753d1": "Live-röstsessionen avslutades.",
+  "6b1440c6c0de5a99": "Leverantören avslutade den.",
+  "b6feaf19f3082d2b": "Det gick inte att ansluta till live-röstsessionen. Försök igen."
 }

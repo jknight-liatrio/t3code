@@ -17,6 +17,7 @@ export {
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
+  createLiveVoiceSession,
   getCloudSpeechVoices,
   setCloudSpeechConnection,
   synthesizeCloudSpeech,

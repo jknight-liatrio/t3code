@@ -171,6 +171,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { startReadAloud } from "../../speech/readAloud/readAloudStore";
 import { approvalAnswer } from "../../speech/voiceConversation/approvalWords";
 import type { VoiceInputs } from "../../speech/voiceConversation/conversation";
+import { useLiveVoiceConversation } from "../../speech/voiceConversation/live/useLiveVoiceConversation";
 import { useVoiceConversation } from "../../speech/voiceConversation/useVoiceConversation";
 import {
   toggleVoiceConversation,
@@ -2073,13 +2074,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     state.threadKey === voiceThreadKey ? state.phase : null,
   );
   const approveByVoice = useClientSettings((settings) => settings.voiceConversationApprove);
-  // A spoken answer is read from an empty composer, so it cannot be mixed up with a typed draft.
-  const voiceApprovalOpen =
+  // Off: the conversation chains dictation and read aloud. On: a live voice model runs it.
+  const voiceLive = useClientSettings((settings) => settings.voiceConversationLive);
+  const liveVoiceChoice = useClientSettings((settings) => settings.voiceConversationLiveVoice);
+  const voiceApprovalAllowed =
     voiceConversationOn &&
     approveByVoice &&
     onRespondToApproval !== undefined &&
     activePendingApproval?.responseCapability === "live" &&
     !dictationBlocked;
+  // A spoken answer is read from an empty composer, so it cannot be mixed up with a typed draft.
+  // A live voice model hears the answer itself, so dictation stays off for it.
+  const voiceApprovalOpen = voiceApprovalAllowed && !voiceLive;
   const speechInput = useEnvironmentSpeechInput({
     environmentId,
     projectId: activeProjectId,
@@ -2588,12 +2594,49 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : activePendingProgress?.activeQuestion
       ? { id: activePendingProgress.activeQuestion.id, kind: "input", answerable: false }
       : null;
+  const voiceWorking = phase === "running" || phase === "connecting" || isSendBusy;
+  useLiveVoiceConversation({
+    threadKey: voiceThreadKey,
+    enabled: voiceLive,
+    choice: liveVoiceChoice,
+    working: voiceWorking,
+    request: activePendingApproval
+      ? {
+          id: activePendingApproval.requestId,
+          kind: "approval",
+          detail: activePendingApproval.detail?.trim() || null,
+          answerable: voiceApprovalAllowed,
+        }
+      : activePendingProgress?.activeQuestion
+        ? {
+            id: activePendingProgress.activeQuestion.id,
+            kind: "input",
+            detail: null,
+            answerable: false,
+          }
+        : null,
+    sendMessage: (text) => {
+      // Anything already typed goes along, ahead of what was said.
+      const draft = readComposerSnapshotStable().value;
+      const message = draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text;
+      applyPromptReplacementStable(0, draft.length, message, {
+        expectedText: draft,
+        focusEditorAfterReplace: false,
+      });
+      submitComposerRef.current();
+    },
+    answerApproval: (requestId, decision) => {
+      if (activePendingApproval?.requestId === requestId)
+        void onRespondToApproval?.(activePendingApproval.requestId, decision);
+    },
+  });
   useVoiceConversation({
     threadKey: voiceThreadKey,
+    enabled: !voiceLive,
     hidden: hiddenThread,
     speech: speechInput,
     canDictate: !dictationDisabled,
-    working: phase === "running" || phase === "connecting" || isSendBusy,
+    working: voiceWorking,
     request: voiceRequest,
     submit: () => submitComposerRef.current(),
     submitApproval: (done) => {

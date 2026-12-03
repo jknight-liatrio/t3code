@@ -66,6 +66,10 @@ import {
   CloudSpeechSynthesisProvider,
   CloudSpeechSynthesisRequest,
   CloudSpeechVoices,
+  LiveVoiceError,
+  LiveVoiceProvider,
+  LiveVoiceSession,
+  LiveVoiceSessionRequest,
   EnvironmentSpeechAccelerationRequest,
   EnvironmentSpeechModelLinkRequest,
   EnvironmentSpeechModelRequest,
@@ -929,6 +933,15 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       payload: CloudSpeechSynthesisRequest,
       success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
       error: [...EnvironmentScopedOperationErrors, CloudSpeechSynthesisError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("createLiveSession", "/api/voice/live/:provider/session", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ provider: LiveVoiceProvider }),
+      payload: LiveVoiceSessionRequest,
+      success: LiveVoiceSession,
+      error: [...EnvironmentScopedOperationErrors, LiveVoiceError],
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(

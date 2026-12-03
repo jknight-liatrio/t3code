@@ -17743,6 +17743,8 @@
   "a7c4cc6a63a649c4": "Speech deployment name",
   "9fd1934a986739a0": "Enter the deployment's name, using letters, numbers, dots, dashes or underscores.",
   "50b0af098fade184": "The name you gave a text-to-speech model deployment on that resource.",
+  "defbaa53a6e0abfd": "Live deployment name",
+  "0834ca110e4c1fd6": "The name you gave a gpt-live-1 deployment, for voice conversations. Leave empty if you have none.",
   "6b9d6a0f56a45875": "This is how your responses will sound when T3 Code reads them aloud.",
   "6168f48de4df4dd2": "Read responses automatically",
   "e596bc580080551b": "Reads each response aloud when the agent finishes, in the thread you have open.",
@@ -17765,6 +17767,11 @@
   "c6868806cdf16940": "In a voice conversation, speaking over a reply stops it and starts listening. Works best with headphones; through speakers the reply can interrupt itself.",
   "8fc4dce899fef48a": "Approve by voice",
   "e882bac129a1c252": "In a voice conversation, saying “approve” or “decline” answers the agent's approval request. A misheard or overheard word can run a command, so this is off unless you turn it on.",
+  "4d58b3e2d9c550ec": "Use gpt-live-1 for voice conversation",
+  "4ec7ccad0531fcaf": "Off, a voice conversation uses dictation and read aloud. On, a live voice model holds the conversation: it is more natural, but your microphone streams to the provider for as long as the conversation is on, billed by the minute, and it tells you the agent's replies in its own words.",
+  "aecb6da2dc1659f2": "Update the environment to hold voice conversations with a live voice model.",
+  "f5582d3e87d10a80": "Live voice provider",
+  "11ca147c32d60cdb": "Live voice",
   "15cf1e5f6faf65ee": "No voice matches.",
   "1a2b8bd4b2bcc6c5": "Dictation with OpenAI uses the same key.",
   "e2086f1acaafede1": "No voices are installed on this device.",
@@ -20423,6 +20430,7 @@
   "f99869a1e4677da1": "read aloud text to speech tts speak listen narrate auto voice",
   "dabaa39b5fc2377e": "read aloud text to speech tts speak voice OpenAI Azure neural cloud device API key",
   "e685eed396d5e293": "voice conversation hands-free barge in stop reply speaking headphones echo",
+  "a6b2f5ff6015c80b": "voice conversation live realtime gpt-live OpenAI Azure speech to speech natural",
   "dc4981a135a9ad50": "voice conversation hands-free spoken approval approve decline command",
   "3645943f4c91d7ff": "mic input audio device order priority preferred",
   "a2fbf8687257120c": "speech voice keyboard hotkey hold toggle auto",
@@ -22026,5 +22034,8 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "a61735590bc753d1": "The live voice session ended.",
+  "6b1440c6c0de5a99": "The provider ended it.",
+  "b6feaf19f3082d2b": "Couldn’t connect to the live voice session. Try again."
 }

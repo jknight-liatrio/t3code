@@ -10,6 +10,7 @@ import {
 } from "~/speech/readAloud/readAloudStore";
 
 import {
+  deliverVoiceConversationResponse,
   setVoiceConversationTimelineBusy,
   useVoiceConversationActive,
 } from "~/speech/voiceConversation/voiceConversationStore";
@@ -92,9 +93,10 @@ export const ReadAloudTimelineBridge = memo(function ReadAloudTimelineBridge({
     memoryRef.current = memory;
     if (speak && autoRead && latestId !== null && markdown !== null) {
       const response = { threadKey, messageId: latestId, markdown };
-      // The conversation's own window speaks at once, so its microphone knows not to open.
-      if (voiceConversation) startReadAloud(response);
-      else startAutoReadAloud(response);
+      if (!voiceConversation) startAutoReadAloud(response);
+      // A live voice model tells the person itself. Otherwise the conversation's own window
+      // reads the reply at once, so its microphone knows not to open.
+      else if (!deliverVoiceConversationResponse(response)) startReadAloud(response);
     }
     // After the reply has started, so the conversation never sees the thread idle and silent.
     if (voiceConversation) setVoiceConversationTimelineBusy(threadKey, working || !settled);

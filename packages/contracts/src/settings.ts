@@ -61,6 +61,8 @@ import {
   CloudSpeechModelId,
   CloudSpeechSlug,
   CloudSpeechSynthesisProvider,
+  DEFAULT_LIVE_VOICE,
+  LiveVoiceProvider,
   SpeechAcceleration,
   SpeechCorrectionCue,
   SpeechCustomWords,
@@ -440,6 +442,13 @@ export const ReadAloudVoice = Schema.Union([
 ]);
 export type ReadAloudVoice = typeof ReadAloudVoice.Type;
 
+/** Which provider's live voice model a voice conversation uses, and the voice it speaks with. */
+export const LiveVoiceChoice = Schema.Struct({
+  provider: LiveVoiceProvider,
+  voice: CloudSpeechSlug,
+});
+export type LiveVoiceChoice = typeof LiveVoiceChoice.Type;
+
 export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -640,6 +649,13 @@ export const ClientSettingsSchema = Schema.Struct({
   voiceConversationInterrupt: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** In a voice conversation, a spoken "approve" or "decline" answers an approval request. */
   voiceConversationApprove: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Off: a voice conversation chains dictation and read aloud. On: a live voice model runs it. */
+  voiceConversationLive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  voiceConversationLiveVoice: LiveVoiceChoice.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({ provider: "openai" as const, voice: DEFAULT_LIVE_VOICE }),
+    ),
+  ),
   readAloudVoice: ReadAloudVoice.pipe(
     Schema.withDecodingDefault(Effect.succeed({ kind: "device" as const, voiceURI: "" })),
   ),
@@ -1508,6 +1524,9 @@ export const ServerSettings = Schema.Struct({
   cloudSpeechAzureOpenAiDeployment: CloudSpeechAzureOpenAiDeployment.pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
   ),
+  cloudSpeechAzureOpenAiLiveDeployment: CloudSpeechAzureOpenAiDeployment.pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
   cloudSpeechAzureRegion: CloudSpeechAzureRegion.pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
   ),
@@ -1996,6 +2015,7 @@ export const ServerSettingsPatch = Schema.Struct({
   cloudSpeechAzureRegion: Schema.optionalKey(CloudSpeechAzureRegion),
   cloudSpeechAzureOpenAiEndpoint: Schema.optionalKey(CloudSpeechAzureOpenAiEndpoint),
   cloudSpeechAzureOpenAiDeployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
+  cloudSpeechAzureOpenAiLiveDeployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
@@ -2297,6 +2317,8 @@ export const ClientSettingsPatch = Schema.Struct({
   readAloudAutoRead: Schema.optionalKey(Schema.Boolean),
   voiceConversationInterrupt: Schema.optionalKey(Schema.Boolean),
   voiceConversationApprove: Schema.optionalKey(Schema.Boolean),
+  voiceConversationLive: Schema.optionalKey(Schema.Boolean),
+  voiceConversationLiveVoice: Schema.optionalKey(LiveVoiceChoice),
   readAloudVoice: Schema.optionalKey(ReadAloudVoice),
   language: Schema.optionalKey(Schema.String),
   snapShotEnabled: Schema.optionalKey(Schema.Boolean),

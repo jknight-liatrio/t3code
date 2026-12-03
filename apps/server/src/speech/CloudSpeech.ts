@@ -11,6 +11,11 @@ import {
   type CloudSpeechSynthesisRequest,
   type CloudSpeechVoice,
   DEFAULT_OPENAI_SPEECH_MODEL,
+  LIVE_VOICE_MODEL,
+  LiveVoiceError,
+  type LiveVoiceProvider,
+  type LiveVoiceSession,
+  type LiveVoiceSessionRequest,
   SettingsSecretValue,
   isSecretReference,
   type SecretReference,
@@ -33,6 +38,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
 import { removeSpeechFillerWords } from "./fillerWords.ts";
+import { LIVE_VOICE_INSTRUCTIONS } from "./liveVoiceInstructions.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
 
 const endpoints = {
@@ -43,6 +49,12 @@ const endpoints = {
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
 const OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
+const OPENAI_LIVE_URL = "https://api.openai.com/v1/live/sessions";
+const azureOpenAiLiveUrl = (endpoint: string) => `https://${endpoint}/openai/v1/live/sessions`;
+const LiveSessionCreated = Schema.Struct({
+  session: Schema.Struct({ id: Schema.String }),
+  transport: Schema.Struct({ sdp: Schema.String }),
+});
 // The endpoint schema admits only Azure's own resource domains, so the key cannot go elsewhere.
 const AZURE_OPENAI_API_VERSION = "2025-03-01-preview";
 const azureOpenAiSpeechUrl = (endpoint: string, deployment: string) =>
@@ -163,6 +175,14 @@ export class CloudSpeech extends Context.Service<
       options: SpeechTranscriptionOptions,
       model?: string | undefined,
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
+    /**
+     * Starts a live voice session for the browser's WebRTC offer and returns the provider's
+     * answer. Only this handshake passes through here; the audio itself does not.
+     */
+    readonly createLiveSession: (
+      provider: LiveVoiceProvider,
+      request: LiveVoiceSessionRequest,
+    ) => Effect.Effect<LiveVoiceSession, LiveVoiceError | ServerSettingsError>;
     /** Saves where a read-aloud provider is reached; fields left out keep their value. */
     readonly setConnection: (
       connection: CloudSpeechConnection,
@@ -332,8 +352,12 @@ export const layer = Layer.effect(
       region,
       endpoint,
       deployment,
+      liveDeployment,
     }: CloudSpeechConnection) {
       yield* settings.updateSettings({
+        ...(liveDeployment === undefined
+          ? {}
+          : { cloudSpeechAzureOpenAiLiveDeployment: liveDeployment }),
         ...(region === undefined ? {} : { cloudSpeechAzureRegion: region }),
         ...(endpoint === undefined ? {} : { cloudSpeechAzureOpenAiEndpoint: endpoint }),
         ...(deployment === undefined ? {} : { cloudSpeechAzureOpenAiDeployment: deployment }),
@@ -460,7 +484,66 @@ export const layer = Layer.effect(
       },
       (effect, provider) => synthesisTimeout(provider, effect),
     );
+    const createLiveSession = Effect.fn("CloudSpeech.createLiveSession")(
+      function* (provider: LiveVoiceProvider, request: LiveVoiceSessionRequest) {
+        const fail = (reason: LiveVoiceError["reason"]) => new LiveVoiceError({ provider, reason });
+        const {
+          cloudSpeechCredentials,
+          cloudSpeechAzureOpenAiEndpoint: endpoint,
+          cloudSpeechAzureOpenAiLiveDeployment: deployment,
+        } = yield* settings.getSettings;
+        const source = cloudSpeechCredentials[provider];
+        if (!source) return yield* fail("missing-key");
+        const azure = provider === "azureOpenAi";
+        if (azure && !endpoint) return yield* fail("missing-endpoint");
+        if (azure && !deployment) return yield* fail("missing-deployment");
+        const key = yield* readKey(source, () => fail("unreadable-key"));
+        const upstream = HttpClientRequest.post(
+          azure ? azureOpenAiLiveUrl(endpoint) : OPENAI_LIVE_URL,
+        ).pipe(
+          azure
+            ? HttpClientRequest.setHeader("api-key", key)
+            : HttpClientRequest.bearerToken(Redacted.make(key)),
+          HttpClientRequest.bodyJsonUnsafe({
+            session: {
+              // An Azure deployment is addressed by the name it was given, not the model's.
+              model: azure ? deployment : LIVE_VOICE_MODEL,
+              instructions: LIVE_VOICE_INSTRUCTIONS,
+              // Delegated work comes back to T3 Code, which hands it to the thread's agent.
+              delegation: { type: "client" },
+              audio: { output: { voice: request.voice } },
+            },
+            transport: { type: "webrtc", sdp: request.sdp },
+          }),
+        );
+        const changed = yield* credentialChange(provider, source);
+        if (changed) return yield* fail(changed);
+        const response = yield* execute(upstream).pipe(Effect.mapError(() => fail("unavailable")));
+        if (response.status < 200 || response.status >= 300)
+          return yield* fail(
+            response.status === 429
+              ? "rate-limit"
+              : [401, 402, 403].includes(response.status)
+                ? "rejected-key"
+                : response.status === 404
+                  ? "model-unavailable"
+                  : "unavailable",
+          );
+        const created = yield* HttpClientResponse.schemaBodyJson(LiveSessionCreated)(response).pipe(
+          Effect.mapError(() => fail("unavailable")),
+        );
+        return { sessionId: created.session.id, sdp: created.transport.sdp };
+      },
+      (effect, provider) =>
+        effect.pipe(
+          Effect.timeoutOrElse({
+            duration: "30 seconds",
+            orElse: () => Effect.fail(new LiveVoiceError({ provider, reason: "unavailable" })),
+          }),
+        ),
+    );
     return CloudSpeech.of({
+      createLiveSession,
       configured,
       models,
       setKey,

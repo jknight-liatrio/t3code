@@ -145,8 +145,83 @@ export const CloudSpeechConnection = Schema.Struct({
   region: Schema.optionalKey(CloudSpeechAzureRegion),
   endpoint: Schema.optionalKey(CloudSpeechAzureOpenAiEndpoint),
   deployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
+  /** The Azure OpenAI deployment of a live voice model, which has a name of its own. */
+  liveDeployment: Schema.optionalKey(CloudSpeechAzureOpenAiDeployment),
 });
 export type CloudSpeechConnection = typeof CloudSpeechConnection.Type;
+
+/** Who serves the live voice model a voice conversation can run on. */
+export const LiveVoiceProvider = Schema.Literals(["openai", "azureOpenAi"]);
+export type LiveVoiceProvider = typeof LiveVoiceProvider.Type;
+export const LIVE_VOICE_MODEL = "gpt-live-1";
+export const LIVE_VOICES = [
+  "marin",
+  "cedar",
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "sage",
+  "shimmer",
+  "verse",
+] as const;
+export const DEFAULT_LIVE_VOICE = "marin";
+
+// An offer names codecs and network candidates; this bounds one far larger than any browser sends.
+const LiveVoiceSdp = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64_000));
+/** The browser's WebRTC offer for a live voice session, and the voice it should speak with. */
+export const LiveVoiceSessionRequest = Schema.Struct({
+  sdp: LiveVoiceSdp,
+  voice: CloudSpeechSlug,
+});
+export type LiveVoiceSessionRequest = typeof LiveVoiceSessionRequest.Type;
+/** The provider's answer. Audio then flows between the browser and the provider directly. */
+export const LiveVoiceSession = Schema.Struct({ sessionId: Schema.String, sdp: Schema.String });
+export type LiveVoiceSession = typeof LiveVoiceSession.Type;
+
+export class LiveVoiceError extends Schema.TaggedError<LiveVoiceError>()(
+  "LiveVoiceError",
+  {
+    provider: LiveVoiceProvider,
+    reason: Schema.Literals([
+      "missing-key",
+      "missing-endpoint",
+      "missing-deployment",
+      "key-changed",
+      "unreadable-key",
+      "rejected-key",
+      "rate-limit",
+      "model-unavailable",
+      "unavailable",
+    ]),
+  },
+  { httpApiStatus: 422 },
+) {
+  override get message() {
+    const name = CLOUD_SPEECH_SYNTHESIS_NAMES[this.provider];
+    switch (this.reason) {
+      case "missing-key":
+        return `Add your ${name} API key in Settings → Voice.`;
+      case "missing-endpoint":
+        return `Add your ${name} endpoint in Settings → Voice.`;
+      case "missing-deployment":
+        return `Add your ${name} live deployment name in Settings → Voice.`;
+      case "key-changed":
+        return `The ${name} key changed before the conversation started. Try again.`;
+      case "unreadable-key":
+        return `Couldn’t read the ${name} API key. Unlock the vault on the selected environment or update the key in Settings → Voice.`;
+      case "rejected-key":
+        return `${name} rejected this API key. Check its permissions and billing in Settings → Voice.`;
+      case "rate-limit":
+        return `${name} reached a usage limit. Check the account's quota or try again later.`;
+      case "model-unavailable":
+        return `${LIVE_VOICE_MODEL} isn’t available on this ${name} account or deployment.`;
+      case "unavailable":
+        return `${name} couldn’t start a voice conversation. Try again later.`;
+    }
+  }
+}
 
 export const CLOUD_SPEECH_SYNTHESIS_MAX_TEXT = 4096;
 export const CloudSpeechSynthesisRequest = Schema.Struct({
