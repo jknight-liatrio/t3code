@@ -55,7 +55,9 @@ import {
 } from "./providerInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
+  CloudSpeechAzureRegion,
   CloudSpeechModelId,
+  CloudSpeechSlug,
   SpeechAcceleration,
   SpeechCorrectionCue,
   SpeechCustomWords,
@@ -421,6 +423,24 @@ export const VoiceTranscriptionDestination = Schema.Union([
 ]);
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
+/** The voice that reads responses aloud. Cloud voices are synthesized by the thread's environment. */
+export const ReadAloudVoice = Schema.Union([
+  /** An empty `voiceURI` is the system default voice. */
+  Schema.Struct({ kind: Schema.Literal("device"), voiceURI: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("cloud"),
+    provider: Schema.Literal("openai"),
+    model: CloudSpeechSlug,
+    voice: CloudSpeechSlug,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("cloud"),
+    provider: Schema.Literal("azure"),
+    voice: CloudSpeechSlug,
+  }),
+]);
+export type ReadAloudVoice = typeof ReadAloudVoice.Type;
+
 export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -616,6 +636,10 @@ export const ClientSettingsSchema = Schema.Struct({
     ),
   ),
   speechCorrectionWord: SpeechCorrectionCue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  readAloudAutoRead: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  readAloudVoice: ReadAloudVoice.pipe(
+    Schema.withDecodingDefault(Effect.succeed({ kind: "device" as const, voiceURI: "" })),
+  ),
   // A locale code or "system". Open string so new locales and downgrades need no migration.
   language: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("en"))),
   snapShotEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -1428,6 +1452,7 @@ export const CloudSpeechCredentials = Schema.Struct({
   openai: CloudSpeechCredential,
   xai: CloudSpeechCredential,
   openrouter: CloudSpeechCredential,
+  azure: CloudSpeechCredential,
 });
 
 export const ServerSettings = Schema.Struct({
@@ -1469,7 +1494,10 @@ export const ServerSettings = Schema.Struct({
   /** Lets clients reach this machine's loopback ports over `/api/preview/tunnel`. */
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
-    Schema.withDecodingDefault(Effect.succeed({ openai: "", xai: "", openrouter: "" })),
+    Schema.withDecodingDefault(Effect.succeed({ openai: "", xai: "", openrouter: "", azure: "" })),
+  ),
+  cloudSpeechAzureRegion: CloudSpeechAzureRegion.pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
   ),
   speechModelId: Schema.String.pipe(
     Schema.withDecodingDefault(Effect.succeed("handy-computer/parakeet-unified-en-0.6b-gguf")),
@@ -1949,8 +1977,10 @@ export const ServerSettingsPatch = Schema.Struct({
       openai: Schema.optionalKey(SettingsSecretValue),
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
+      azure: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
+  cloudSpeechAzureRegion: Schema.optionalKey(CloudSpeechAzureRegion),
   speechModelId: Schema.optionalKey(Schema.String),
   speechAcceleration: Schema.optionalKey(SpeechAcceleration),
   speechModelUnloadTimeout: Schema.optionalKey(SpeechModelUnloadTimeout),
@@ -2249,6 +2279,8 @@ export const ClientSettingsPatch = Schema.Struct({
   speechRemoveFillerWords: Schema.optionalKey(Schema.Boolean),
   speechPostProcessingPrompt: Schema.optionalKey(SpeechPostProcessingPromptSettings),
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
+  readAloudAutoRead: Schema.optionalKey(Schema.Boolean),
+  readAloudVoice: Schema.optionalKey(ReadAloudVoice),
   language: Schema.optionalKey(Schema.String),
   snapShotEnabled: Schema.optionalKey(Schema.Boolean),
   snapShotIncludeAccessibility: Schema.optionalKey(Schema.Boolean),

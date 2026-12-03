@@ -29,6 +29,16 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - **Silence filtering & filler removal**: Skip silence (on by default) and strip hesitation words.
 - **Transcript cleanup** (off by default): Sends the finished transcript and surrounding draft text (never audio) to your [text generation model](./text-generation.md) (or a dedicated **Cleanup model**) to fix punctuation, numbers, and spoken self-corrections (optionally using a custom **Correction cue** like "scratch that"). Press **Skip** during cleanup to insert raw text.
 
+## Read responses aloud
+
+Web and desktop can read an agent's response to you. Hover a finished response and choose **Read aloud**, or press `mod+alt+r` to read the latest response in the open thread; the same control or shortcut stops it. Code blocks are announced, not read out. Reading stops when you leave the thread.
+
+Set it up in **Settings → Voice → Read aloud**:
+
+- **Read responses automatically**: Reads each response when the agent finishes, in the thread you have open. A thread you open after it finished stays silent.
+- **Voice**: **This device** uses a voice installed on your computer and sends nothing anywhere. On Linux, install system voices (speech-dispatcher) if none are listed.
+- **OpenAI** and **Azure Speech** voices sound more natural, but each response you read aloud is sent to that provider by the environment the thread runs on. Add an API key on that environment (Azure also needs your Speech resource's region); OpenAI reuses the key saved for dictation. Each environment needs its own key.
+
 ## Microphones and testing
 
 - **Microphone priority**: Rank built-in, wired, Bluetooth, and CarPlay (iOS) devices in **Settings → Voice**—T3 Code uses the first connected device in the list.

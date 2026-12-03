@@ -83,8 +83,14 @@ const INLINE_PARENTS = new Set([
   "sub",
 ]);
 
-function markdownNodeText(node: Nodes): string {
-  if (node.type === "text") return node.value;
+// Elements a listener hears as separate sentences.
+const SPOKEN_BLOCKS = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "blockquote"]);
+
+/** With `codeBlockLabel`, the text is for speech: blocks end a line and code blocks are named, not read. */
+function markdownNodeText(node: Nodes, codeBlockLabel?: string): string {
+  // Speech breaks lines itself, so a newline in the source is only a space.
+  if (node.type === "text")
+    return codeBlockLabel === undefined ? node.value : node.value.replace(/\n/g, " ");
   if (node.type === "element" && node.tagName === "br") return " ";
   if (node.type === "element" && node.tagName === "img") return String(node.properties.alt ?? "");
   if (node.type !== "element" && node.type !== "root") return "";
@@ -94,17 +100,38 @@ function markdownNodeText(node: Nodes): string {
     (node.properties.dataFootnotes !== undefined || node.properties.dataFootnoteRef !== undefined)
   )
     return "";
+  const spoken = codeBlockLabel !== undefined && node.type === "element";
+  if (spoken && node.tagName === "pre") return `\n${codeBlockLabel}\n`;
   const separator = node.type === "element" && INLINE_PARENTS.has(node.tagName) ? "" : " ";
-  const text = node.children.map(markdownNodeText).join(separator);
+  const children = node.children.map((child) => markdownNodeText(child, codeBlockLabel));
+  const joined = children.join(separator);
   // A thread autolink's only text is its URL.
-  return node.type === "element" && node.tagName === "a" && parseThreadLinkHref(text) !== null
-    ? "a thread"
-    : text;
+  const text =
+    node.type === "element" && node.tagName === "a" && parseThreadLinkHref(joined) !== null
+      ? "a thread"
+      : joined;
+  if (!spoken) return text;
+  // A pause after each table cell keeps a row from running together.
+  if (node.tagName === "td" || node.tagName === "th") return `${text}, `;
+  return SPOKEN_BLOCKS.has(node.tagName) ? `${text}\n` : text;
 }
 
 /** Markdown as one line of the text it renders, without markup or link targets. */
 export function markdownPlainText(markdown: string): string {
   return markdownNodeText(markdownTree(markdown)).replace(/\s+/g, " ").trim();
+}
+
+/** Markdown as the lines a voice reads, each code block replaced by `codeBlockLabel`. */
+export function markdownSpeechLines(markdown: string, codeBlockLabel: string): string[] {
+  return markdownNodeText(markdownTree(markdown), codeBlockLabel)
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/\s+/g, " ")
+        .replace(/(?:\s*,)+\s*$/, "")
+        .trim(),
+    )
+    .filter(Boolean);
 }
 
 // The tooltip shows a few lines; bound parsing work for long messages and streaming responses.

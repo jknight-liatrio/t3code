@@ -147,6 +147,38 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       )
       .handle(
+        "setCloudRegion",
+        Effect.fn("environment.voice.setCloudRegion")(function* (args) {
+          yield* guard(args.endpoint.name, AuthSettingsWriteScope);
+          yield* cloud
+            .setAzureRegion(args.payload.region)
+            .pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error)));
+        }),
+      )
+      .handle(
+        "cloudVoices",
+        Effect.fn("environment.voice.cloudVoices")(function* (args) {
+          yield* guard(args.endpoint.name);
+          const voices = yield* cloud.voices.pipe(
+            Effect.catchTags({
+              ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+            }),
+          );
+          return { voices };
+        }),
+      )
+      .handle(
+        "synthesizeCloud",
+        Effect.fn("environment.voice.synthesizeCloud")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return yield* cloud.synthesize(args.params.provider, args.payload).pipe(
+            Effect.catchTags({
+              ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+            }),
+          );
+        }),
+      )
+      .handle(
         "status",
         Effect.fn("environment.voice.status")(function* (args) {
           yield* guard(args.endpoint.name);

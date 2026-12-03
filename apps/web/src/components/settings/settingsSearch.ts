@@ -629,6 +629,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "read-aloud-auto",
+    title: msg("Read responses automatically"),
+    to: "/settings/voice",
+    searchTerms: [msg("read aloud text to speech tts speak listen narrate auto voice")],
+  },
+  {
+    id: "read-aloud-voice",
+    title: msg("Voice"),
+    to: "/settings/voice",
+    searchTerms: [
+      msg("read aloud text to speech tts speak voice OpenAI Azure neural cloud device API key"),
+    ],
+  },
+  {
     id: "voice-microphone",
     title: msg("Microphone"),
     to: "/settings/voice",

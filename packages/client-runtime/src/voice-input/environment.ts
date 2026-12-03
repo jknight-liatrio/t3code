@@ -4,8 +4,11 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { CloudSpeechError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
 import type {
+  CloudSpeechCredentialProvider,
   CloudSpeechModelId,
   CloudSpeechProvider,
+  CloudSpeechSynthesisProvider,
+  CloudSpeechSynthesisRequest,
   EnvironmentSpeechModelDownload,
   SettingsSecretValue,
   SpeechAcceleration,
@@ -109,7 +112,7 @@ export const requireCloudSpeechKey = (
 
 export const setCloudSpeechKey = (
   prepared: PreparedConnection,
-  provider: CloudSpeechProvider,
+  provider: CloudSpeechCredentialProvider,
   key: SettingsSecretValue | null,
 ) =>
   request({
@@ -123,6 +126,40 @@ export const setCloudSpeechKey = (
         params: { provider },
         payload: { key: typeof key === "string" ? Redacted.make(key) : key },
       }),
+  });
+
+export const setAzureSpeechRegion = (prepared: PreparedConnection, region: string) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.setCloudRegion(),
+    run: ({ client, headers }) => client.setCloudRegion({ headers, payload: { region } }),
+  });
+
+export const getCloudSpeechVoices = (prepared: PreparedConnection) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "GET",
+    path: (urls) => urls.cloudVoices(),
+    run: ({ client, headers }) => client.cloudVoices({ headers }),
+  });
+
+/** MP3 audio of `payload.text`, synthesized by a provider on `prepared`. */
+export const synthesizeCloudSpeech = (
+  prepared: PreparedConnection,
+  provider: CloudSpeechSynthesisProvider,
+  payload: CloudSpeechSynthesisRequest,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 70_000,
+    path: (urls) => urls.synthesizeCloud({ params: { provider } }),
+    run: ({ client, headers }) =>
+      client.synthesizeCloud({ headers, params: { provider }, payload }),
   });
 
 export const transcribeCloudPcm = (

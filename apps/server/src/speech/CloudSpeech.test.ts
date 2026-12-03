@@ -52,7 +52,12 @@ it.effect.each(["openai", "xai"] as const)("sends only to %s using its own saved
     yield* service.setKey(provider === "openai" ? "xai" : "openai", Redacted.make("other"));
     expect((yield* Effect.flip(transcribe()))._tag).toBe("CloudSpeechError");
     yield* service.setKey(provider, Redacted.make("chosen"));
-    expect(yield* service.configured).toEqual({ openai: true, xai: true, openrouter: false });
+    expect(yield* service.configured).toEqual({
+      openai: true,
+      xai: true,
+      openrouter: false,
+      azure: false,
+    });
     yield* Effect.flip(transcribe(new Uint8Array(3)));
     expect(upstream).not.toHaveBeenCalled();
     expect(yield* transcribe()).toBe("hello");
@@ -204,4 +209,111 @@ it.effect("removing a key while a catalog read is pending prevents the upload", 
     expect(uploads).toEqual([]);
     expect(exit._tag).toBe("Failure");
   }),
+);
+
+const synthesisLayer = CloudSpeech.layer.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+  Layer.provide(
+    Layer.mock(SecretResolver.SecretResolver)({
+      read: () => Effect.succeed([undefined]),
+      label: () => Effect.succeed("Work"),
+      invalidate: () => Effect.void,
+    }),
+  ),
+);
+const mp3 = () =>
+  new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } });
+
+it.effect("reads text aloud through OpenAI with the chosen model and voice", () =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech;
+    const upstream = vi.fn<typeof fetch>(async () => mp3());
+    const synthesize = (model?: string) =>
+      service
+        .synthesize("openai", {
+          text: "Hello <world>",
+          voice: "coral",
+          ...(model ? { model } : {}),
+        })
+        .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    expect(yield* Effect.flip(synthesize())).toMatchObject({
+      provider: "openai",
+      reason: "missing-key",
+    });
+    expect(upstream).not.toHaveBeenCalled();
+    yield* service.setKey("openai", Redacted.make("chosen"));
+    expect([...(yield* synthesize())]).toEqual([1, 2, 3]);
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.openai.com/v1/audio/speech");
+    expect(init?.redirect).toBe("error");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer chosen");
+    expect(JSON.parse(new TextDecoder().decode(init?.body as Uint8Array))).toEqual({
+      model: "gpt-4o-mini-tts",
+      input: "Hello <world>",
+      voice: "coral",
+      response_format: "mp3",
+    });
+    yield* synthesize("tts-1-hd");
+    expect(
+      JSON.parse(new TextDecoder().decode(upstream.mock.calls[1]![1]?.body as Uint8Array)).model,
+    ).toBe("tts-1-hd");
+    for (const [status, reason] of [
+      [401, "rejected-key"],
+      [429, "rate-limit"],
+      [400, "voice-unavailable"],
+      [500, "unavailable"],
+    ] as const) {
+      upstream.mockResolvedValueOnce(new Response("sensitive upstream diagnostic", { status }));
+      expect(yield* Effect.flip(synthesize())).toMatchObject({ provider: "openai", reason });
+    }
+  }).pipe(Effect.provide(synthesisLayer)),
+);
+
+it.effect("reads text aloud through Azure only once a key and region are saved", () =>
+  Effect.gen(function* () {
+    const service = yield* CloudSpeech.CloudSpeech;
+    const upstream = vi.fn<typeof fetch>(async () => mp3());
+    const run = <A, E>(effect: Effect.Effect<A, E>) =>
+      effect.pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
+    const synthesize = run(
+      service.synthesize("azure", { text: `Tom & "Jerry" <b>\u0001`, voice: "en-GB-SoniaNeural" }),
+    );
+    // An OpenAI key never authorizes an Azure request.
+    yield* service.setKey("openai", Redacted.make("other"));
+    expect(yield* Effect.flip(synthesize)).toMatchObject({ reason: "missing-key" });
+    yield* service.setKey("azure", Redacted.make("azure-key"));
+    expect(yield* Effect.flip(synthesize)).toMatchObject({ reason: "missing-region" });
+    expect(yield* Effect.flip(run(service.voices))).toMatchObject({ reason: "missing-region" });
+    expect(upstream).not.toHaveBeenCalled();
+    yield* service.setAzureRegion("westeurope");
+
+    expect([...(yield* synthesize)]).toEqual([1, 2, 3]);
+    const [url, init] = upstream.mock.calls[0]!;
+    expect(String(url)).toBe("https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("ocp-apim-subscription-key")).toBe("azure-key");
+    expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("content-type")).toContain("application/ssml+xml");
+    expect(headers.get("x-microsoft-outputformat")).toBe("audio-24khz-48kbitrate-mono-mp3");
+    expect(new TextDecoder().decode(init?.body as Uint8Array)).toBe(
+      `<speak version="1.0" xml:lang="en-GB"><voice name="en-GB-SoniaNeural">Tom &amp; &quot;Jerry&quot; &lt;b&gt; </voice></speak>`,
+    );
+
+    upstream.mockResolvedValueOnce(
+      Response.json([
+        { ShortName: "en-US-AvaNeural", DisplayName: "Ava", Locale: "en-US" },
+        { ShortName: `bad"name`, DisplayName: "Bad", Locale: "en-US" },
+        { ShortName: "de-DE-KatjaNeural" },
+      ]),
+    );
+    expect(yield* run(service.voices)).toEqual([
+      { id: "en-US-AvaNeural", name: "Ava", locale: "en-US" },
+      { id: "de-DE-KatjaNeural", name: "de-DE-KatjaNeural", locale: "" },
+    ]);
+    expect(String(upstream.mock.calls[1]![0])).toBe(
+      "https://westeurope.tts.speech.microsoft.com/cognitiveservices/voices/list",
+    );
+    expect((yield* service.configured).azure).toBe(true);
+  }).pipe(Effect.provide(synthesisLayer)),
 );

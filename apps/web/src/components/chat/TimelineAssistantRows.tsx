@@ -1,12 +1,13 @@
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { MessageId, type TurnItemId } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, ReplyIcon } from "lucide-react";
+import { CircleStopIcon, GitForkIcon, ReplyIcon, Volume2Icon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -24,6 +25,7 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toggleReadAloud, useReadAloudStore } from "~/speech/readAloud/readAloudStore";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -214,12 +216,19 @@ function AssistantMessageMeta({
 }) {
   const ctx = use(TimelineRowCtx);
   const m = useMessages();
+  const threadKey = ctx.threadRef ? scopedThreadKey(ctx.threadRef) : null;
+  const readAloudStatus = useReadAloudStore((state) =>
+    threadKey !== null && state.threadKey === threadKey && state.messageId === message.id
+      ? state.status
+      : "idle",
+  );
 
   return (
     <div
       className={cn(
         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
+        // The stop control stays in view for as long as the response is being read.
+        alwaysVisible || readAloudStatus !== "idle"
           ? "opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
         className,
@@ -233,6 +242,13 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      {threadKey !== null && showCopyButton && !copyStreaming && message.text.trim() ? (
+        <AssistantReadAloudButton
+          threadKey={threadKey}
+          message={message}
+          status={readAloudStatus}
+        />
+      ) : null}
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
       ) : null}
@@ -296,6 +312,42 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
       }
     >
       <ReplyIcon className="size-3" />
+    </SharedTooltipTrigger>
+  );
+}
+
+function AssistantReadAloudButton({
+  threadKey,
+  message,
+  status,
+}: {
+  threadKey: string;
+  message: ChatMessage;
+  status: "idle" | "loading" | "speaking";
+}) {
+  const gt = useGT();
+  const reading = status !== "idle";
+  const label = reading ? gt`Stop reading` : gt`Read aloud`;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost-muted"
+          aria-label={label}
+          onClick={() =>
+            toggleReadAloud({ threadKey, messageId: message.id, markdown: message.text })
+          }
+        />
+      }
+      label={label}
+    >
+      {reading ? (
+        <CircleStopIcon className={cn("size-3", status === "loading" && "opacity-50")} />
+      ) : (
+        <Volume2Icon className="size-3" />
+      )}
     </SharedTooltipTrigger>
   );
 }

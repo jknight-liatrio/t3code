@@ -55,11 +55,17 @@ import {
 } from "./baseSchemas.ts";
 import {
   CloudSpeechApiKey,
+  CloudSpeechAzureRegion,
+  CloudSpeechCredentialProvider,
   CloudSpeechError,
   CloudSpeechKeys,
   CloudSpeechModelId,
   CloudSpeechModels,
   CloudSpeechProvider,
+  CloudSpeechSynthesisError,
+  CloudSpeechSynthesisProvider,
+  CloudSpeechSynthesisRequest,
+  CloudSpeechVoices,
   EnvironmentSpeechAccelerationRequest,
   EnvironmentSpeechModelLinkRequest,
   EnvironmentSpeechModelRequest,
@@ -867,7 +873,7 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.post("setCloudKey", "/api/voice/cloud/:provider/key", {
       headers: OptionalBearerHeaders,
-      params: Schema.Struct({ provider: CloudSpeechProvider }),
+      params: Schema.Struct({ provider: CloudSpeechCredentialProvider }),
       payload: Schema.Struct({
         key: Schema.NullOr(
           Schema.Union([Schema.RedactedFromValue(CloudSpeechApiKey), SecretReference]),
@@ -900,6 +906,30 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     })
       .middleware(EnvironmentVoiceBodyLimit)
       .middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("setCloudRegion", "/api/voice/cloud/azure/region", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.Struct({ region: CloudSpeechAzureRegion }),
+      success: HttpApiSchema.NoContent,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.get("cloudVoices", "/api/voice/cloud/azure/voices", {
+      headers: OptionalBearerHeaders,
+      success: CloudSpeechVoices,
+      error: [...EnvironmentScopedOperationErrors, CloudSpeechSynthesisError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("synthesizeCloud", "/api/voice/cloud/:provider/speech", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ provider: CloudSpeechSynthesisProvider }),
+      payload: CloudSpeechSynthesisRequest,
+      success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "audio/mpeg" })),
+      error: [...EnvironmentScopedOperationErrors, CloudSpeechSynthesisError],
+    }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
     HttpApiEndpoint.get("status", "/api/voice/status", {

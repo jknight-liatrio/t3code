@@ -3,6 +3,13 @@ import {
   CloudSpeechError,
   CloudSpeechModel,
   CloudSpeechModelId,
+  CloudSpeechSlug,
+  CloudSpeechSynthesisError,
+  type CloudSpeechCredentialProvider,
+  type CloudSpeechSynthesisProvider,
+  type CloudSpeechSynthesisRequest,
+  type CloudSpeechVoice,
+  DEFAULT_OPENAI_SPEECH_MODEL,
   SettingsSecretValue,
   isSecretReference,
   type SecretReference,
@@ -34,6 +41,19 @@ const endpoints = {
 };
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
+const OPENAI_SPEECH_URL = "https://api.openai.com/v1/audio/speech";
+// The region schema admits only a bare region name, so this cannot name another host.
+const azureSpeechUrl = (region: string, path: string) =>
+  `https://${region}.tts.speech.microsoft.com/cognitiveservices/${path}`;
+const AZURE_KEY_HEADER = "Ocp-Apim-Subscription-Key";
+const AzureVoices = Schema.Array(
+  Schema.Struct({
+    ShortName: Schema.String,
+    DisplayName: Schema.optionalKey(Schema.String),
+    Locale: Schema.optionalKey(Schema.String),
+  }),
+);
+const isSlug = Schema.is(CloudSpeechSlug);
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isModelId = Schema.is(CloudSpeechModelId);
 const sameCredential = Schema.toEquivalence(SettingsSecretValue);
@@ -104,6 +124,24 @@ function openRouterBody(model: string, audio: ArrayBuffer, language: string) {
   });
 }
 
+const XML_ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&apos;",
+};
+
+/** One voice reading plain text. The voice is a slug, so only the text needs escaping. */
+function azureSsml(voice: string, text: string) {
+  const locale = /^[a-z]{2,3}-[a-z\d]+/i.exec(voice)?.[0] ?? "en-US";
+  const escaped = text
+    // XML 1.0 cannot carry these control characters, even escaped.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, " ")
+    .replace(/[&<>"']/g, (character) => XML_ENTITIES[character]!);
+  return `<speak version="1.0" xml:lang="${locale}"><voice name="${voice}">${escaped}</voice></speak>`;
+}
+
 export class CloudSpeech extends Context.Service<
   CloudSpeech,
   {
@@ -111,7 +149,7 @@ export class CloudSpeech extends Context.Service<
     /** OpenRouter's public transcription catalog, cached briefly on this server. */
     readonly models: Effect.Effect<ReadonlyArray<CloudSpeechModel>, CloudSpeechError>;
     readonly setKey: (
-      provider: CloudSpeechProvider,
+      provider: CloudSpeechCredentialProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) => Effect.Effect<void, ServerSettingsError>;
     readonly transcribe: (
@@ -120,6 +158,17 @@ export class CloudSpeech extends Context.Service<
       options: SpeechTranscriptionOptions,
       model?: string | undefined,
     ) => Effect.Effect<string, CloudSpeechError | SpeechInvalidAudioError | ServerSettingsError>;
+    readonly setAzureRegion: (region: string) => Effect.Effect<void, ServerSettingsError>;
+    /** The Azure voices the saved key and region can use. */
+    readonly voices: Effect.Effect<
+      ReadonlyArray<CloudSpeechVoice>,
+      CloudSpeechSynthesisError | ServerSettingsError
+    >;
+    /** MP3 audio of `request.text` read by the chosen voice. */
+    readonly synthesize: (
+      provider: CloudSpeechSynthesisProvider,
+      request: CloudSpeechSynthesisRequest,
+    ) => Effect.Effect<Uint8Array, CloudSpeechSynthesisError | ServerSettingsError>;
   }
 >()("t3/speech/CloudSpeech") {}
 
@@ -133,12 +182,34 @@ export const layer = Layer.effect(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
     const configured = credentials.pipe(
-      Effect.map(({ openai, xai, openrouter }) => ({
+      Effect.map(({ openai, xai, openrouter, azure }) => ({
         openai: Boolean(openai),
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
+        azure: Boolean(azure),
       })),
     );
+    const readKey = Effect.fnUntraced(function* <E>(
+      source: SettingsSecretValue,
+      unreadable: () => E,
+    ) {
+      // A vault that locked since the last request must not authorize a new upload.
+      if (isSecretReference(source)) yield* resolver.invalidate([source]);
+      const key = yield* requireSettingsSecret(resolver, source).pipe(Effect.mapError(unreadable));
+      return isApiKey(key) ? key : yield* Effect.fail(unreadable());
+    });
+    /** A catalog fetch or vault lookup may have outlived the credential it started with. */
+    const credentialChange = (
+      provider: CloudSpeechCredentialProvider,
+      source: SettingsSecretValue,
+    ) =>
+      credentials.pipe(
+        Effect.map((all) => {
+          const current = all[provider];
+          if (!current) return "missing-key" as const;
+          return sameCredential(source, current) ? null : ("key-changed" as const);
+        }),
+      );
     const execute = (request: HttpClientRequest.HttpClientRequest) =>
       http
         .execute(request)
@@ -172,7 +243,7 @@ export const layer = Layer.effect(
       (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
     );
     const setKey = Effect.fn("CloudSpeech.setKey")(function* (
-      provider: CloudSpeechProvider,
+      provider: CloudSpeechCredentialProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) {
       yield* settings.updateSettings({
@@ -203,13 +274,10 @@ export const layer = Layer.effect(
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
         if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
-        // A vault that locked since the last recording must not authorize a new upload.
-        if (isSecretReference(source)) yield* resolver.invalidate([source]);
-        const unreadable = () => new CloudSpeechError({ provider, reason: "unreadable-key" });
-        const key = yield* requireSettingsSecret(resolver, source).pipe(
-          Effect.mapError(unreadable),
+        const key = yield* readKey(
+          source,
+          () => new CloudSpeechError({ provider, reason: "unreadable-key" }),
         );
-        if (!isApiKey(key)) return yield* unreadable();
         const audio = wave(samples);
         const request = HttpClientRequest.post(endpoints[provider].url).pipe(
           HttpClientRequest.bearerToken(Redacted.make(key)),
@@ -218,13 +286,8 @@ export const layer = Layer.effect(
             : audioBody(provider, audio, language, options),
         );
         const unavailable = () => new CloudSpeechError({ provider, reason: "unavailable" });
-        // A catalog fetch or vault lookup may have outlived the credential it started with.
-        const current = (yield* credentials)[provider];
-        if (!current || !sameCredential(source, current))
-          return yield* new CloudSpeechError({
-            provider,
-            reason: current ? "key-changed" : "missing-key",
-          });
+        const changed = yield* credentialChange(provider, source);
+        if (changed) return yield* new CloudSpeechError({ provider, reason: changed });
         const response = yield* execute(request).pipe(Effect.mapError(unavailable));
         if (response.status < 200 || response.status >= 300)
           return yield* new CloudSpeechError({
@@ -256,6 +319,117 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    return CloudSpeech.of({ configured, models, setKey, transcribe });
+    const setAzureRegion = Effect.fn("CloudSpeech.setAzureRegion")(function* (region: string) {
+      yield* settings.updateSettings({ cloudSpeechAzureRegion: region });
+    });
+    const azureAccess = Effect.fnUntraced(function* () {
+      const fail = (reason: CloudSpeechSynthesisError["reason"]) =>
+        new CloudSpeechSynthesisError({ provider: "azure", reason });
+      const { cloudSpeechCredentials, cloudSpeechAzureRegion: region } =
+        yield* settings.getSettings;
+      const source = cloudSpeechCredentials.azure;
+      if (!source) return yield* fail("missing-key");
+      if (!region) return yield* fail("missing-region");
+      return { source, region, key: yield* readKey(source, () => fail("unreadable-key")) };
+    });
+    const synthesisFailure = (provider: CloudSpeechSynthesisProvider, status: number) =>
+      new CloudSpeechSynthesisError({
+        provider,
+        reason:
+          status === 429
+            ? "rate-limit"
+            : [401, 402, 403].includes(status)
+              ? "rejected-key"
+              : // The voice and model are the only parts of the request a provider can reject.
+                status === 400 || status === 404
+                ? "voice-unavailable"
+                : "unavailable",
+      });
+    const synthesisTimeout = <A, E, R>(
+      provider: CloudSpeechSynthesisProvider,
+      effect: Effect.Effect<A, E, R>,
+    ) =>
+      effect.pipe(
+        Effect.timeoutOrElse({
+          duration: "1 minute",
+          orElse: () =>
+            Effect.fail(new CloudSpeechSynthesisError({ provider, reason: "unavailable" })),
+        }),
+      );
+    const voices = Effect.gen(function* () {
+      const unavailable = () =>
+        new CloudSpeechSynthesisError({ provider: "azure", reason: "unavailable" });
+      const { region, key } = yield* azureAccess();
+      const response = yield* execute(
+        HttpClientRequest.get(azureSpeechUrl(region, "voices/list")).pipe(
+          HttpClientRequest.setHeader(AZURE_KEY_HEADER, key),
+        ),
+      ).pipe(Effect.mapError(unavailable));
+      if (response.status < 200 || response.status >= 300)
+        return yield* synthesisFailure("azure", response.status);
+      const listed = yield* HttpClientResponse.schemaBodyJson(AzureVoices)(response).pipe(
+        Effect.mapError(unavailable),
+      );
+      return listed.flatMap(({ ShortName, DisplayName, Locale }) =>
+        isSlug(ShortName)
+          ? [{ id: ShortName, name: DisplayName?.trim() || ShortName, locale: Locale ?? "" }]
+          : [],
+      );
+    }).pipe((effect) => synthesisTimeout("azure", effect), Effect.withSpan("CloudSpeech.voices"));
+    const synthesize = Effect.fn("CloudSpeech.synthesize")(
+      function* (provider: CloudSpeechSynthesisProvider, request: CloudSpeechSynthesisRequest) {
+        const fail = (reason: CloudSpeechSynthesisError["reason"]) =>
+          new CloudSpeechSynthesisError({ provider, reason });
+        let source: SettingsSecretValue;
+        let upstream: HttpClientRequest.HttpClientRequest;
+        if (provider === "azure") {
+          const azure = yield* azureAccess();
+          source = azure.source;
+          upstream = HttpClientRequest.post(azureSpeechUrl(azure.region, "v1")).pipe(
+            HttpClientRequest.setHeaders({
+              [AZURE_KEY_HEADER]: azure.key,
+              "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+              "User-Agent": "t3code",
+            }),
+            HttpClientRequest.bodyText(
+              azureSsml(request.voice, request.text),
+              "application/ssml+xml",
+            ),
+          );
+        } else {
+          const saved = (yield* credentials).openai;
+          if (!saved) return yield* fail("missing-key");
+          source = saved;
+          const key = yield* readKey(source, () => fail("unreadable-key"));
+          upstream = HttpClientRequest.post(OPENAI_SPEECH_URL).pipe(
+            HttpClientRequest.bearerToken(Redacted.make(key)),
+            HttpClientRequest.bodyJsonUnsafe({
+              model: request.model ?? DEFAULT_OPENAI_SPEECH_MODEL,
+              input: request.text,
+              voice: request.voice,
+              response_format: "mp3",
+            }),
+          );
+        }
+        const changed = yield* credentialChange(provider, source);
+        if (changed) return yield* fail(changed);
+        const response = yield* execute(upstream).pipe(Effect.mapError(() => fail("unavailable")));
+        if (response.status < 200 || response.status >= 300)
+          return yield* synthesisFailure(provider, response.status);
+        return new Uint8Array(
+          yield* response.arrayBuffer.pipe(Effect.mapError(() => fail("unavailable"))),
+        );
+      },
+      (effect, provider) => synthesisTimeout(provider, effect),
+    );
+    return CloudSpeech.of({
+      configured,
+      models,
+      setKey,
+      transcribe,
+      setAzureRegion,
+      voices,
+      synthesize,
+    });
   }),
 );

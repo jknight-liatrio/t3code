@@ -75,6 +75,7 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
+  Volume2Icon,
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
@@ -89,6 +90,11 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import {
+  canToggleLatestReadAloud,
+  toggleLatestReadAloud,
+  useReadAloudStore,
+} from "../speech/readAloud/readAloudStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
 import {
@@ -833,6 +839,9 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
     : null;
+  const readingActiveThread = useReadAloudStore(
+    (state) => state.status !== "idle" && state.threadKey === activeThreadKey,
+  );
   const previewPanelThreadRef = activeThread
     ? scopeThreadRef(activeThread.environmentId, activeThread.id)
     : activeDraftThread
@@ -1539,6 +1548,23 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "chat.find",
       run: async () => {
         openThreadFind(activeThreadKey);
+      },
+    });
+  }
+
+  if (
+    activeThreadKey !== null &&
+    (readingActiveThread || canToggleLatestReadAloud(activeThreadKey))
+  ) {
+    actionItems.push({
+      kind: "action",
+      value: "action:read-aloud",
+      title: readingActiveThread ? gt`Stop reading aloud` : gt`Read latest response aloud`,
+      searchTerms: ["read aloud", "speak", "voice", "text to speech", "tts", "listen"],
+      icon: <Volume2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "thread.readAloud",
+      run: async () => {
+        toggleLatestReadAloud(activeThreadKey);
       },
     });
   }

@@ -529,6 +529,19 @@ describe("requiredScopesForProjectMutation", () => {
 });
 
 describe("voice settings", () => {
+  it("reads aloud with a device voice until a cloud voice is chosen", () => {
+    expect(decodeClientSettings({})).toMatchObject({
+      readAloudAutoRead: false,
+      readAloudVoice: { kind: "device", voiceURI: "" },
+    });
+    const azure = { kind: "cloud", provider: "azure", voice: "en-GB-SoniaNeural" };
+    expect(decodeClientSettingsPatch({ readAloudVoice: azure })).toEqual({ readAloudVoice: azure });
+    // A voice name is written into the request, so it cannot carry markup.
+    expect(() =>
+      decodeClientSettingsPatch({ readAloudVoice: { ...azure, voice: `x"/><break/>` } }),
+    ).toThrow();
+  });
+
   it("does not import voice consent from ordinary device preferences", () => {
     const imported = {
       voiceTranscriptionEnvironmentId: "env-1",

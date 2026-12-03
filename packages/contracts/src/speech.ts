@@ -25,6 +25,7 @@ export const CloudSpeechKeys = Schema.Struct({
   openai: Schema.Boolean,
   xai: Schema.Boolean,
   openrouter: Schema.optionalKey(Schema.Boolean),
+  azure: Schema.optionalKey(Schema.Boolean),
 });
 export type CloudSpeechKeys = typeof CloudSpeechKeys.Type;
 
@@ -73,6 +74,103 @@ export class CloudSpeechError extends Schema.TaggedError<CloudSpeechError>()(
         return `The chosen model isn’t available on ${name}. Choose another model in Settings → Voice.`;
       case "unavailable":
         return `${name} couldn’t transcribe this recording. Try again later.`;
+    }
+  }
+}
+
+/** Providers that can hold a cloud speech key: the dictation providers plus read-aloud-only ones. */
+export const CloudSpeechCredentialProvider = Schema.Literals([
+  ...CloudSpeechProvider.literals,
+  "azure",
+]);
+export type CloudSpeechCredentialProvider = typeof CloudSpeechCredentialProvider.Type;
+
+export const CloudSpeechSynthesisProvider = Schema.Literals(["openai", "azure"]);
+export type CloudSpeechSynthesisProvider = typeof CloudSpeechSynthesisProvider.Type;
+export const CLOUD_SPEECH_SYNTHESIS_NAMES = { openai: "OpenAI", azure: "Azure" } as const;
+
+export const OPENAI_SPEECH_MODELS = ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"] as const;
+export const DEFAULT_OPENAI_SPEECH_MODEL = "gpt-4o-mini-tts";
+export const OPENAI_SPEECH_VOICES = [
+  "alloy",
+  "ash",
+  "coral",
+  "echo",
+  "fable",
+  "nova",
+  "onyx",
+  "sage",
+  "shimmer",
+] as const;
+export const DEFAULT_OPENAI_SPEECH_VOICE = "alloy";
+export const DEFAULT_AZURE_SPEECH_VOICE = "en-US-AvaMultilingualNeural";
+
+/** A model or voice name as the provider spells it. Open, so new ones need no wire change. */
+export const CloudSpeechSlug = Schema.String.check(
+  Schema.isMaxLength(120),
+  Schema.isPattern(/^[a-z\d][a-z\d:._-]*$/i),
+);
+export type CloudSpeechSlug = typeof CloudSpeechSlug.Type;
+
+/** Part of the request host, so it admits nothing but a region name. Empty means not set. */
+export const CloudSpeechAzureRegion = Schema.String.check(Schema.isPattern(/^[a-z\d]{0,40}$/));
+
+export const CLOUD_SPEECH_SYNTHESIS_MAX_TEXT = 4096;
+export const CloudSpeechSynthesisRequest = Schema.Struct({
+  text: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CLOUD_SPEECH_SYNTHESIS_MAX_TEXT),
+  ),
+  voice: CloudSpeechSlug,
+  /** OpenAI only; Azure voices carry their own model. */
+  model: Schema.optionalKey(CloudSpeechSlug),
+});
+export type CloudSpeechSynthesisRequest = typeof CloudSpeechSynthesisRequest.Type;
+
+export const CloudSpeechVoice = Schema.Struct({
+  id: CloudSpeechSlug,
+  name: Schema.String,
+  locale: Schema.String,
+});
+export type CloudSpeechVoice = typeof CloudSpeechVoice.Type;
+export const CloudSpeechVoices = Schema.Struct({ voices: Schema.Array(CloudSpeechVoice) });
+
+export class CloudSpeechSynthesisError extends Schema.TaggedError<CloudSpeechSynthesisError>()(
+  "CloudSpeechSynthesisError",
+  {
+    provider: CloudSpeechSynthesisProvider,
+    reason: Schema.Literals([
+      "missing-key",
+      "missing-region",
+      "key-changed",
+      "unreadable-key",
+      "rejected-key",
+      "rate-limit",
+      "voice-unavailable",
+      "unavailable",
+    ]),
+  },
+  { httpApiStatus: 422 },
+) {
+  override get message() {
+    const name = CLOUD_SPEECH_SYNTHESIS_NAMES[this.provider];
+    switch (this.reason) {
+      case "missing-key":
+        return `Add your ${name} API key in Settings → Voice.`;
+      case "missing-region":
+        return `Add your ${name} Speech region in Settings → Voice.`;
+      case "key-changed":
+        return `The ${name} key changed before the response was sent. Try again.`;
+      case "unreadable-key":
+        return `Couldn’t read the ${name} API key. Unlock the vault on the selected environment or update the key in Settings → Voice. No text was sent to ${name}.`;
+      case "rejected-key":
+        return `${name} rejected this API key. Check its permissions and billing in Settings → Voice.`;
+      case "rate-limit":
+        return `${name} reached a usage limit. Check the account's quota or try again later.`;
+      case "voice-unavailable":
+        return `The chosen voice isn’t available on ${name}. Choose another voice in Settings → Voice.`;
+      case "unavailable":
+        return `${name} couldn’t read this response aloud. Try again later.`;
     }
   }
 }

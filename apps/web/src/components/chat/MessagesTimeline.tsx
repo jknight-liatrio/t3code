@@ -11,6 +11,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import { AudioPreviewUnmountContext } from "../files/AudioPreview";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
+import { ReadAloudTimelineBridge } from "./ReadAloudTimelineBridge";
 import { MarkdownFindContext } from "./markdownFindContext";
 import { useChatCanvas } from "./ChatCanvasContext";
 import { WorkLogBlock } from "./WorkLog";
@@ -1166,6 +1167,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
       workspaceRoot={workspaceRoot}
     />
   );
+  const readAloudBridge = (
+    <ReadAloudTimelineBridge
+      threadKey={listIdentityKey}
+      rows={rows}
+      working={isWorking || awaitingUser !== null}
+      settled={!detailBehindShell}
+    />
+  );
   const listHeaderLeadingContent =
     parentThreadLink === null ? (
       topFadeEnabled ? (
@@ -1403,6 +1412,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       return (
         <>
           {activityAnnouncer}
+          {readAloudBridge}
           <div className="h-full min-h-0" data-timeline-loading="true" />
         </>
       );
@@ -1410,6 +1420,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     return (
       <>
         {activityAnnouncer}
+        {readAloudBridge}
         <div
           className="flex h-full items-center justify-center ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
           style={{ paddingBottom: emptyPlaceholderInset }}
@@ -1425,6 +1436,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   return (
     <TooltipProvider>
       {activityAnnouncer}
+      {readAloudBridge}
       <MarkdownFindContext value={findActive}>
         <TimelineRowActivityCtx value={activityState}>
           <TooltipScrollDismissArea
